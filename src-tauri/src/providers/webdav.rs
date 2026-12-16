@@ -1083,6 +1083,7 @@ fn path_violates_root(path: &str, boundary: Option<&str>) -> bool {
 /// WebDAV Storage Provider
 #[derive(Clone)]
 pub struct WebDavProvider {
+    route: crate::transfer_proxy::Route,
     config: WebDavConfig,
     client: Client,
     /// The policy `client` was built with.
@@ -1953,6 +1954,7 @@ impl WebDavProvider {
         let profile_url = config.url.clone();
         Ok(Self {
             config,
+            route: crate::transfer_proxy::Route::capture(),
             client,
             client_policy,
             current_path: "/".to_string(),
@@ -6458,7 +6460,9 @@ impl StorageProvider for WebDavProvider {
                 filen_bridge,
             };
             if policy != self.client_policy {
-                self.client = Self::http_client(&self.config, policy)?;
+                self.client = self
+                    .route
+                    .build(|| Self::http_client(&self.config, policy))?;
                 self.client_policy = policy;
             }
         }

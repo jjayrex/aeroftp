@@ -4,6 +4,7 @@
 import type { ServerProfile } from '../types';
 import { secureGet, secureStore } from './secureStorage';
 import {
+    type ProfileProxyEdit,
     accountChangeGeneration,
     loadActiveServerProfiles,
     loadActiveServerProfilesScoped,
@@ -299,14 +300,18 @@ export const storeSavedServerProfiles = async (
     connectionMetadata = false,
     expectedUserId?: number,
     expectedRevision?: string,
+    proxyEdit?: ProfileProxyEdit,
 ): Promise<ServerProfile[]> => {
     const accountBefore = accountChangeGeneration();
     let stored: ServerProfile[];
+    if (proxyEdit && (expectedUserId === undefined || !expectedRevision || expectedRevision.startsWith(LEGACY_STORE_REVISION))) {
+        throw new Error('STORE_NOT_READY');
+    }
     try {
         if (expectedRevision?.startsWith(LEGACY_STORE_REVISION)) {
             stored = await storeLegacyServerProfiles(profiles, expectedRevision, expectedUserId);
         } else {
-            const written = await saveActiveServerProfiles(profiles, expectedUserId, expectedRevision);
+            const written = await saveActiveServerProfiles(profiles, expectedUserId, expectedRevision, proxyEdit);
             stored = Array.isArray(written) ? written : profiles;
         }
     } catch (error) {

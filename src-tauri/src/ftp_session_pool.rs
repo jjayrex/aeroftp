@@ -236,6 +236,7 @@ impl FtpSessionPool {
     pub(crate) fn empty_for_test(acquire_timeout_ms: u64) -> Self {
         let config = FtpPoolConfig {
             connection: FtpConnectionSpec {
+                route: Default::default(),
                 server: "127.0.0.1:1".to_string(),
                 username: "user".to_string(),
                 password: secrecy::SecretString::from("unused".to_string()),
@@ -271,6 +272,7 @@ impl FtpSessionPool {
         };
         let config = FtpPoolConfig {
             connection: FtpConnectionSpec {
+                route: Default::default(),
                 server: "127.0.0.1:1".to_string(),
                 username: "user".to_string(),
                 password: secrecy::SecretString::from("unused".to_string()),
@@ -311,6 +313,7 @@ impl FtpSessionPool {
         };
         let config = FtpPoolConfig {
             connection: FtpConnectionSpec {
+                route: Default::default(),
                 server: server.to_string(),
                 username: "user".to_string(),
                 password: secrecy::SecretString::from("unused".to_string()),
@@ -690,6 +693,7 @@ mod tests {
     fn test_pool_config_validation() {
         let config = FtpPoolConfig {
             connection: FtpConnectionSpec {
+                route: Default::default(),
                 server: "example.com:21".to_string(),
                 username: "user".to_string(),
                 password: SecretString::from("secret".to_string()),

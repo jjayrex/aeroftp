@@ -890,6 +890,7 @@
             "doubleClickDesc": "Pasirinkite, kas atsitinka du kartus spustelėjus failą",
             "softwareUpdates": "Programinės įrangos atnaujinimai",
             "transferProxy": "Perdavimo įgaliotasis serveris",
+            "useGlobalProxy": "Naudoti bendruosius nustatymus",
             "transferProxyDesc": "Taikoma programai ir CLI. Naudokite patikimą įgaliotąjį serverį ir išsaugoję prisijunkite iš naujo.",
             "connectionSettings": "Ryšio nustatymai",
             "connectionTimeout": "Ryšio skirtasis laikas",

@@ -890,6 +890,7 @@
             "doubleClickDesc": "Izvēlieties, kas notiek, dubultklikšķinot uz datnes",
             "softwareUpdates": "Programmatūras atjauninājumi",
             "transferProxy": "Pārsūtīšanas starpniekserveris",
+            "useGlobalProxy": "Izmantot globālos iestatījumus",
             "transferProxyDesc": "Attiecas uz lietotni un CLI. Izmantojiet uzticamu starpniekserveri un pēc saglabāšanas izveidojiet savienojumu vēlreiz.",
             "connectionSettings": "Savienojuma iestatījumi",
             "connectionTimeout": "Savienojuma noilgums",

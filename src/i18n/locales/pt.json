@@ -890,6 +890,7 @@
             "doubleClickDesc": "O que acontece quando você clica duas vezes em um arquivo",
             "softwareUpdates": "Atualizações de Software",
             "transferProxy": "Proxy de transferências",
+            "useGlobalProxy": "Usar as configurações globais",
             "transferProxyDesc": "Aplica-se à aplicação e à CLI. Use um proxy de confiança e volte a ligar-se depois de guardar.",
             "connectionSettings": "Configurações de Conexão",
             "connectionTimeout": "Tempo de Espera da Conexão",

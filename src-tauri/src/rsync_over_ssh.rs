@@ -134,6 +134,7 @@ pub struct RsyncConfig {
     /// binary path cannot hold that (OpenSSH always sends `none` first), so
     /// `build_ssh_e_arg` refuses a config that carries it.
     pub pinned_password: bool,
+    pub route: crate::transfer_proxy::Route,
 }
 
 impl fmt::Debug for RsyncConfig {
@@ -182,6 +183,7 @@ impl Default for RsyncConfig {
             pinned_private_key: None,
             pinned_key_sha256: None,
             pinned_password: false,
+            route: Default::default(),
         }
     }
 }

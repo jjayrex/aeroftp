@@ -890,6 +890,7 @@
             "doubleClickDesc": "Hvad skal der ske, når du dobbeltklikker på en fil",
             "softwareUpdates": "Softwareopdateringer",
             "transferProxy": "Proxy til overførsler",
+            "useGlobalProxy": "Brug globale indstillinger",
             "transferProxyDesc": "Gælder for både appen og CLI. Brug en proxy, du har tillid til, og opret forbindelse igen, når du har gemt.",
             "connectionSettings": "Forbindelsesindstillinger",
             "connectionTimeout": "Forbindelsestimeout",

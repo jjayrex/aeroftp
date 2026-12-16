@@ -135,9 +135,9 @@ it('asks for the host key of an SCP or SFTP profile before it connects', async (
 
   const scp = await connectWith('scp', 2222, true);
   expect(scp.order).toEqual(['host-key', 'connect']);
-  expect(scp.checkSftpHostKey).toHaveBeenCalledWith('nas.lan', 2222);
+  expect(scp.checkSftpHostKey).toHaveBeenCalledWith('nas.lan', 2222, undefined, 'profile-ssh');
   // No saved port is SSH's, not HTTPS's.
-  expect((await connectWith('scp', undefined, true)).checkSftpHostKey).toHaveBeenCalledWith('nas.lan', 22);
+  expect((await connectWith('scp', undefined, true)).checkSftpHostKey).toHaveBeenCalledWith('nas.lan', 22, undefined, 'profile-ssh');
   expect((await connectWith('sftp', 22, true)).order).toEqual(['host-key', 'connect']);
 
   // A rejected key ends the connect as a cancel, with no connect attempted.

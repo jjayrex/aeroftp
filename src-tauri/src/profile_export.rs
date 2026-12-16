@@ -167,6 +167,10 @@ pub struct ProviderSecrets {
     /// credential-enabled `.aeroftp` backups restorable into an empty vault.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aws_session_token: Option<String>,
+    /// Complete profile proxy record. Only carried by credential-enabled
+    /// archives, never in the profile options or account-wide settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transfer_proxy: Option<String>,
     /// OneDrive Graph drive id captured at connect (`onedrive_drive_id_<id>`).
     /// Like the Filen key it lives only in the vault, not on the profile, so the
     /// export dropped it; carried here so a re-import is a complete snapshot.
@@ -436,6 +440,7 @@ pub fn export_profiles(
             || s.oauth_client_secret.is_some()
             || s.filen_api_key.is_some()
             || s.aws_session_token.is_some()
+            || s.transfer_proxy.is_some()
             || s.onedrive_drive_id.is_some()
             || s.onedrive_drive_type.is_some()
             || s.proton_native_session.is_some()

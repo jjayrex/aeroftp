@@ -201,6 +201,7 @@ const FTP_DOWNLOAD_BUFFER_DEFAULT: usize = 64 * 1024;
 
 /// FTP/FTPS Storage Provider
 pub struct FtpProvider {
+    route: crate::transfer_proxy::Route,
     config: FtpConfig,
     stream: Option<FtpControl>,
     current_path: String,
@@ -351,6 +352,7 @@ impl FtpProvider {
     pub fn new(config: FtpConfig) -> Self {
         Self {
             config,
+            route: crate::transfer_proxy::Route::capture(),
             stream: None,
             current_path: "/".to_string(),
             mlsd_supported: false,
@@ -594,6 +596,7 @@ impl FtpProvider {
             streams
         );
 
+        let route = self.route.clone();
         let write_one_range = move |start: u64,
                                     end: u64,
                                     temp_path: PathBuf,
@@ -601,20 +604,22 @@ impl FtpProvider {
                                     cancel: CancellationToken,
                                     mark: RangeMark| {
             let spec = spec.clone();
+            let route = route.clone();
             let remote_path = remote_path_owned.clone();
             async move {
-                ftp_download_one_range(
-                    spec,
-                    remote_path,
-                    FTP_RANGE_READ_CHUNK,
-                    start,
-                    end,
-                    temp_path,
-                    aggregate,
-                    cancel,
-                    mark,
-                )
-                .await
+                route
+                    .run(ftp_download_one_range(
+                        spec,
+                        remote_path,
+                        FTP_RANGE_READ_CHUNK,
+                        start,
+                        end,
+                        temp_path,
+                        aggregate,
+                        cancel,
+                        mark,
+                    ))
+                    .await
             }
         };
 
@@ -2092,7 +2097,9 @@ impl StorageProvider for FtpProvider {
     async fn connect(&mut self) -> Result<(), ProviderError> {
         let domain = self.config.host.clone();
         let port = self.config.port;
-        let proxy = crate::transfer_proxy::current()
+        let proxy = self
+            .route
+            .build(crate::transfer_proxy::current)
             .map_err(|e| ProviderError::ConnectionFailed(e.to_string()))?;
         let connection_error = |e| ProviderError::ConnectionFailed(ftp_error_text(&e));
         let stream = if self.config.tls_mode == FtpTlsMode::Implicit {
@@ -3511,7 +3518,7 @@ impl StorageProvider for FtpProvider {
                 "FTP clone_for_transfer requires a captured connection spec".to_string(),
             )
         })?;
-        let mut worker = FtpProvider::new(spec.clone());
+        let mut worker = self.route.build(|| FtpProvider::new(spec.clone()));
         worker.buffer_size = self.buffer_size;
         worker.connection_spec = Some(spec);
         worker.multi_thread_streams = self.multi_thread_streams;

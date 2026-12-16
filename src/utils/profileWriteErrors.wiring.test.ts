@@ -50,6 +50,7 @@ function fixture(fail: 'read' | 'write' | 'none' = 'write') {
     const events: Array<{ type: string; detail?: any }> = [];
     class Event { constructor(public type: string, public init?: { detail: unknown }) {} get detail() { return this.init?.detail; } }
     const context: Record<string, any> = {
+        profileProxy: { valid: true, dirty: false, profileEdit: vi.fn() },
         transferProxy: { valid: true, dirty: false, save: vi.fn(async () => {}) },
         settingsChanged: true, settingsLoadRevision: { current: 0 },
         protocol: 'ftp', editingProfileId: 'old', editingProfile: original, connectionName: 'Edited', saveConnection: true,
@@ -58,7 +59,7 @@ function fixture(fail: 'read' | 'write' | 'none' = 'write') {
         aeroCryptConfirmMismatch: false, overlaysRemotePathError: false, defaultSaltEntropyMismatch: false,
         cryptFormsHalfRecorded: false, remotePathEscapesOverlay: false, aeroCryptEnabled: false,
         mtpFingerprint: undefined, persistModeCredentials: true, inModeGroup: true,
-        overlaySaveBlocked: false,
+        profileSaveBlocked: false,
         modeChanged: true, targetModeLabel: 'Native', originalEditMode: { protocol: 'webdav' },
         customIconForSave: undefined, faviconForSave: undefined, editHydratedPasswordRef: { current: '' },
         modeCredentialSnapshotsRef: { current: { ftp: 'fixture' } }, bridgeSaveBlocked: false,
@@ -157,7 +158,7 @@ describe('saved profile write rejection in production handlers', () => {
         // An unresolved `{username}` overlay folder, a confirm mismatch, a
         // default-salt entropy refusal or a half-recorded crypt form.
         const f = fixture('none');
-        f.context.overlaySaveBlocked = true;
+        f.context.profileSaveBlocked = true;
         const fn = await execute(connection, [name], f.context);
         await fn[name]();
         expect(f.read).not.toHaveBeenCalled();
@@ -625,11 +626,21 @@ describe('saved profile write rejection in production handlers', () => {
         expect(f.context.deleteProfileVaultSecrets, name).not.toHaveBeenCalled();
     });
 
+    it('passes a changed proxy to the same write as the edited server', async () => {
+        const f = fixture('none');
+        const edit = { profileId: 'old', proxy: null };
+        f.context.profileProxy.profileEdit.mockReturnValue(edit);
+        const fn = await execute(connection, ['saveToServers'], f.context);
+        await fn.saveToServers();
+        expect(f.context.profileProxy.profileEdit).toHaveBeenCalledWith('old');
+        expect(f.store).toHaveBeenCalledWith(expect.any(Array), false, 7, 'r7', edit);
+    });
+
     it('closes the primary editor after a successful persisted save', async () => {
         const f = fixture('none');
         const fn = await execute(connection, ['saveToServers', 'handleConnectAndSave'], f.context);
         await fn.handleConnectAndSave();
-        expect(f.store).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'old', name: 'Edited' })]), false, 7, 'r7');
+        expect(f.store).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'old', name: 'Edited' })]), false, 7, 'r7', undefined);
         expect(f.context.onFormSaved).toHaveBeenCalledTimes(1);
         expect(f.context.syncPersistedModeCredentials).toHaveBeenCalledWith('old');
     });

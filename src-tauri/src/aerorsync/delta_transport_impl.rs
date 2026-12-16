@@ -4016,6 +4016,7 @@ mod tests {
             auth_agent: false,
             pinned_private_key: None,
             pinned_password: false,
+            route: Default::default(),
         }
     }
 

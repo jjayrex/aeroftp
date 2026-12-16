@@ -189,7 +189,7 @@ fn token_transport_error(
 /// Async HTTP client adapter for oauth2 v5.
 /// Bridges the project's reqwest (0.13) with oauth2's `AsyncHttpClient` trait.
 /// Required because oauth2 v5's built-in reqwest support targets reqwest 0.12.
-struct OAuth2HttpClient;
+struct OAuth2HttpClient(crate::transfer_proxy::Route);
 
 impl<'c> oauth2::AsyncHttpClient<'c> for OAuth2HttpClient {
     type Error = oauth2::HttpClientError<OAuth2TransportError>;
@@ -207,7 +207,9 @@ impl<'c> oauth2::AsyncHttpClient<'c> for OAuth2HttpClient {
     fn call(&'c self, request: oauth2::HttpRequest) -> Self::Future {
         Box::pin(async move {
             let limit = super::http_limits::limit(super::http_limits::SIGN_IN_TIMEOUT);
-            let client = crate::transfer_proxy::http_builder()
+            let client = self
+                .0
+                .build(crate::transfer_proxy::http_builder)
                 .user_agent(crate::providers::AEROFTP_USER_AGENT)
                 .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(limit)
@@ -1637,7 +1639,10 @@ impl OAuth2Manager {
         let token_result = client
             .exchange_code(AuthorizationCode::new(code.to_string()))
             .set_pkce_verifier(verifier)
-            .request_async(&OAuth2HttpClient)
+            .request_async(&OAuth2HttpClient(
+                crate::transfer_proxy::Route::load(Some(&config.profile_id), self.credential_user)
+                    .map_err(|e| ProviderError::ConnectionFailed(e.to_string()))?,
+            ))
             .await
             .map_err(|e| {
                 ProviderError::AuthenticationFailed(format!("Token exchange failed: {}", e))
@@ -1682,7 +1687,10 @@ impl OAuth2Manager {
 
         let token_result = client
             .exchange_refresh_token(&RefreshToken::new(refresh_token.to_string()))
-            .request_async(&OAuth2HttpClient)
+            .request_async(&OAuth2HttpClient(
+                crate::transfer_proxy::Route::load(Some(&config.profile_id), self.credential_user)
+                    .map_err(|e| ProviderError::ConnectionFailed(e.to_string()))?,
+            ))
             .await
             .map_err(|e| {
                 ProviderError::AuthenticationFailed(format!("Token refresh failed: {}", e))
@@ -6025,7 +6033,7 @@ mod tests {
             .expect("request");
         let outcome = tokio::time::timeout(
             std::time::Duration::from_secs(3600),
-            OAuth2HttpClient.call(request),
+            OAuth2HttpClient(crate::transfer_proxy::Route::default()).call(request),
         )
         .await
         .expect("the token request is still waiting for the server after an hour");

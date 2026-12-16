@@ -890,6 +890,7 @@
             "doubleClickDesc": "Beth sy'n digwydd pan fyddwch yn clicio'n ddwbl ar ffeil",
             "softwareUpdates": "Diweddariadau Meddalwedd",
             "transferProxy": "Dirprwy trosglwyddo",
+            "useGlobalProxy": "Defnyddio gosodiadau cyffredinol",
             "transferProxyDesc": "Yn berthnasol i’r ap a’r CLI. Defnyddiwch ddirprwy dibynadwy ac ailgysylltwch ar ôl cadw.",
             "connectionSettings": "Gosodiadau Cysylltiad",
             "connectionTimeout": "Terfyn Amser Cysylltiad",

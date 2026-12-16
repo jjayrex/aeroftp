@@ -890,6 +890,7 @@
             "doubleClickDesc": "双击文件时发生的操作",
             "softwareUpdates": "软件更新",
             "transferProxy": "传输代理",
+            "useGlobalProxy": "使用全局设置",
             "transferProxyDesc": "应用和 CLI 共用此设置。请使用可信的代理，保存后重新连接。",
             "connectionSettings": "连接设置",
             "connectionTimeout": "连接超时",

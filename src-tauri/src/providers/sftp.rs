@@ -1230,6 +1230,7 @@ fn select_auth_method(
 
 #[derive(Clone)]
 pub struct SftpConnectionSpec {
+    route: crate::transfer_proxy::Route,
     /// Parsed key used by the original login. Pool re-dials never reopen a
     /// mutable key path and silently authenticate as another principal.
     pinned_private_key: Option<Arc<keys::PrivateKey>>,
@@ -1493,6 +1494,7 @@ type ReadaheadOpener = Arc<
 >;
 
 pub struct SftpProvider {
+    route: crate::transfer_proxy::Route,
     config: SftpConfig,
     /// SSH connection handle (shared so rsync-over-SSH can open exec channels on the same session).
     ssh_handle: Option<SharedSshHandle>,
@@ -1585,6 +1587,7 @@ impl SftpProvider {
     pub fn new(config: SftpConfig) -> Self {
         Self {
             config,
+            route: crate::transfer_proxy::Route::capture(),
             ssh_handle: None,
             delta_session: None,
             sftp: None,
@@ -2250,6 +2253,7 @@ impl SftpProvider {
         };
 
         Some(crate::rsync_over_ssh::RsyncConfig {
+            route: self.route.clone(),
             compress: true,
             preserve_times: true,
             progress: true,
@@ -2296,7 +2300,10 @@ fn classic_binary_fallback(
 ) -> Option<Box<dyn crate::delta_transport::DeltaTransport>> {
     // External ssh cannot inherit the in-process tunnel. Let this transfer
     // use the connected SFTP provider when native delta is unavailable.
-    if !matches!(crate::transfer_proxy::current(), Ok(None)) {
+    if !matches!(
+        rsync_config.route.build(crate::transfer_proxy::current),
+        Ok(None)
+    ) {
         return None;
     }
     if !classic_binary_allowed(&rsync_config) {
@@ -3084,14 +3091,16 @@ impl StorageProvider for SftpProvider {
         {
             let _ = private_key.set(key);
         }
-        let handle = ssh_login_pinned(
-            &self.config,
-            self.compression_enabled,
-            self.host_key_sha256_hex.clone(),
-            private_key.clone(),
-            auth_method.clone(),
-        )
-        .await?;
+        let handle = self
+            .route
+            .run(ssh_login_pinned(
+                &self.config,
+                self.compression_enabled,
+                self.host_key_sha256_hex.clone(),
+                private_key.clone(),
+                auth_method.clone(),
+            ))
+            .await?;
 
         tracing::info!("SFTP: Authenticated successfully, opening SFTP channel...");
 
@@ -3164,6 +3173,7 @@ impl StorageProvider for SftpProvider {
             .as_ref()
             .and_then(|s| s.pinned_key_sha256.clone());
         self.connection_spec = Some(SftpConnectionSpec {
+            route: self.route.clone(),
             pinned_key_sha256: prior_key_pin
                 .or_else(|| private_key.get().map(|key| public_key_sha256(key))),
             pinned_private_key: private_key.get().cloned(),
@@ -5196,7 +5206,7 @@ impl StorageProvider for SftpProvider {
                 "SFTP clone_for_transfer requires a captured connection spec".to_string(),
             )
         })?;
-        let mut worker = SftpProvider::new(spec.to_config());
+        let mut worker = spec.route.build(|| SftpProvider::new(spec.to_config()));
         worker.current_dir = self.current_dir.clone();
         worker.home_dir = self.home_dir.clone();
         worker.download_limit_bps = self.download_limit_bps;
@@ -6917,7 +6927,7 @@ async fn sftp_download_one_range(
     let expected = end - start + 1;
 
     // Independent worker: own socket + own auth, host-key pinned re-dial.
-    let mut worker = SftpProvider::new(spec.to_config());
+    let mut worker = spec.route.build(|| SftpProvider::new(spec.to_config()));
     worker.current_dir = current_dir;
     worker.home_dir = home_dir;
     worker.buffer_size = buffer_size;
@@ -7687,6 +7697,7 @@ mod tests {
         // independent connections, each an unconnected clone that dials
         // lazily and opts into warm reuse across directories.
         provider.connection_spec = Some(SftpConnectionSpec {
+            route: Default::default(),
             pinned_private_key: None,
             pinned_key_sha256: None,
             pinned_auth_method: None,
@@ -7744,6 +7755,7 @@ mod tests {
         });
         assert_eq!(provider.delta_session_key(), None, "no connection, no key");
         provider.connection_spec = Some(SftpConnectionSpec {
+            route: Default::default(),
             pinned_private_key: None,
             pinned_key_sha256: None,
             pinned_auth_method: None,
@@ -7988,6 +8000,7 @@ mod tests {
             trust_unknown_hosts: false,
         });
         provider.connection_spec = Some(SftpConnectionSpec {
+            route: Default::default(),
             pinned_private_key: None,
             pinned_key_sha256: None,
             pinned_auth_method: Some(SshAuthMethod::NoCredential),
@@ -8065,6 +8078,7 @@ mod tests {
 
         let mut provider = SftpProvider::new(config);
         provider.connection_spec = Some(SftpConnectionSpec {
+            route: Default::default(),
             pinned_private_key: captured.get().cloned(),
             pinned_key_sha256: Some(login_sha256.clone()),
             pinned_auth_method: Some(SshAuthMethod::PrivateKey),
@@ -8151,6 +8165,7 @@ mod tests {
             trust_unknown_hosts: false,
         });
         provider.connection_spec = Some(SftpConnectionSpec {
+            route: Default::default(),
             pinned_private_key: Some(Arc::new(replacement)),
             pinned_key_sha256: Some(public_key_sha256(&login_key)),
             pinned_auth_method: Some(SshAuthMethod::PrivateKey),
@@ -8217,6 +8232,7 @@ mod tests {
         });
         let key = keys::PrivateKey::random(&mut rand_010::rng(), Algorithm::Ed25519).unwrap();
         provider.connection_spec = Some(SftpConnectionSpec {
+            route: Default::default(),
             pinned_key_sha256: Some(public_key_sha256(&key)),
             pinned_private_key: Some(Arc::new(key)),
             pinned_auth_method: Some(SshAuthMethod::NoCredential),

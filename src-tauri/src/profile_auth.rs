@@ -775,7 +775,10 @@ pub async fn provider_for_profile(
     scope: &AuthScope<'_>,
     profile: &Value,
 ) -> Result<Option<Box<dyn StorageProvider>>, String> {
-    provider_at(scope, profile, &AuthEndpoints::default()).await
+    let route = crate::transfer_proxy::Route::named(field(profile, "id"), scope.user_id)?;
+    route
+        .run(provider_at(scope, profile, &AuthEndpoints::default()))
+        .await
 }
 async fn provider_at(
     scope: &AuthScope<'_>,
@@ -831,16 +834,19 @@ async fn provider_at(
         };
         let (extra, host) =
             crate::profile_loader::profile_connection_extra(profile, kind, field(profile, "host"));
-        let provider = ProviderFactory::create(&ProviderConfig {
-            name: field(profile, "name").into(),
-            provider_type: kind,
-            host,
-            port: Some(443),
-            username: None,
-            password: Some(token),
-            initial_path: None,
-            extra,
-        })
+        let provider = ProviderFactory::create_for_user(
+            &ProviderConfig {
+                name: field(profile, "name").into(),
+                provider_type: kind,
+                host,
+                port: Some(443),
+                username: None,
+                password: Some(token),
+                initial_path: None,
+                extra,
+            },
+            scope.user_id,
+        )
         .map_err(|e| e.to_string())?;
         return Ok(Some(provider));
     }

@@ -224,6 +224,7 @@ pub async fn infinicloud_discover(
     username: String,
     password: String,
     api_key: String,
+    profile_id: Option<String>,
 ) -> Result<UserInfo, String> {
     let secret = SecretString::from(password);
     let api_key = api_key.trim().to_string();
@@ -232,7 +233,10 @@ pub async fn infinicloud_discover(
         username,
         api_key.len()
     );
-    discover(&username, &secret, &api_key).await
+    crate::transfer_proxy::Route::load(profile_id.as_deref(), None)
+        .map_err(|e| e.to_string())?
+        .run(discover(&username, &secret, &api_key))
+        .await
 }
 
 /// Get InfiniCloud storage quota (total/used/available in bytes).
@@ -242,9 +246,13 @@ pub async fn infinicloud_quota(
     username: String,
     password: String,
     api_key: String,
+    profile_id: Option<String>,
 ) -> Result<QuotaInfo, String> {
     let secret = SecretString::from(password);
-    get_quota(&node, &username, &secret, &api_key).await
+    crate::transfer_proxy::Route::load(profile_id.as_deref(), None)
+        .map_err(|e| e.to_string())?
+        .run(get_quota(&node, &username, &secret, &api_key))
+        .await
 }
 
 #[cfg(test)]

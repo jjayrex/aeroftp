@@ -51,7 +51,7 @@ describe('ConnectionScreen edit sessions', () => {
         // The report names the swap it is about, taken before the handler runs.
         expect(bodyOf('afterBackendSwap')).toMatch(/const token = latestSettledBackendSwapToken\(\);\s+let handedOff = false;/);
         // Neither sign-in can start while the form would refuse its connect.
-        expect(source.match(/disabled=\{remotePathEscapesOverlay \|\| overlaySaveBlocked\}\n\s+(provider=|rightColumn=)/g) ?? []).toHaveLength(2);
+        expect(source.match(/disabled=\{remotePathEscapesOverlay \|\| profileSaveBlocked\}\n\s+(provider=|rightColumn=)/g) ?? []).toHaveLength(2);
     });
 
     it('puts the live tab aside before every sign-in swaps the backend', () => {
@@ -86,10 +86,10 @@ describe('ConnectionScreen edit sessions', () => {
     it('gates every path that writes overlay fields on the one overlay predicate', () => {
         // The predicate holds every overlay state a save must not persist,
         // the rclone-crypt form recorded for one secret only among them.
-        expect(source).toMatch(/const overlaySaveBlocked = [^;]*\bcryptFormsHalfRecorded\b/);
-        expect(source).toMatch(/const overlaySaveBlocked = [^;]*\boverlaysRemotePathError\b/);
-        expect(source).toMatch(/const overlaySaveBlocked = [^;]*\baeroCryptConfirmMismatch\b/);
-        expect(source).toMatch(/const overlaySaveBlocked = [^;]*\bdefaultSaltEntropyMismatch\b/);
+        expect(source).toMatch(/const profileSaveBlocked = [^;]*\bcryptFormsHalfRecorded\b/);
+        expect(source).toMatch(/const profileSaveBlocked = [^;]*\boverlaysRemotePathError\b/);
+        expect(source).toMatch(/const profileSaveBlocked = [^;]*\baeroCryptConfirmMismatch\b/);
+        expect(source).toMatch(/const profileSaveBlocked = [^;]*\bdefaultSaltEntropyMismatch\b/);
         // Every call that builds the overlay fields of a profile to write sits
         // in a handler that returned on the predicate first: the nearest
         // handler start above the call must hold the check before the call.
@@ -100,13 +100,13 @@ describe('ConnectionScreen edit sessions', () => {
         for (const call of calls) {
             const start = Math.max(...starts.filter(s => s < call));
             const line = source.slice(0, call).split('\n').length;
-            expect(source.slice(start, call), `overlay fields built at line ${line}`).toMatch(/overlaySaveBlocked\) return;/);
+            expect(source.slice(start, call), `overlay fields built at line ${line}`).toMatch(/profileSaveBlocked\) return;/);
         }
         // And every save button says so before a click: Save as new and the
         // mode conversion (both footers), and the main Save.
-        expect(source.match(/disabled=\{loading \|\| remotePathEscapesOverlay \|\| overlaySaveBlocked\}/g)).toHaveLength(2);
-        expect(source).toContain('<button onClick={handleSaveAsNew} disabled={remotePathEscapesOverlay || overlaySaveBlocked}');
-        expect(source).toMatch(/disabled=\{saveOverride \? [^\n]*\boverlaySaveBlocked\b/);
+        expect(source.match(/disabled=\{loading \|\| remotePathEscapesOverlay \|\| profileSaveBlocked\}/g)).toHaveLength(2);
+        expect(source).toContain('<button onClick={handleSaveAsNew} disabled={remotePathEscapesOverlay || profileSaveBlocked}');
+        expect(source).toMatch(/disabled=\{saveOverride \? [^\n]*\bprofileSaveBlocked\b/);
     });
 
     it('compares the OAuth edit Save against profiles loaded on mount', () => {
@@ -148,7 +148,7 @@ describe('ConnectionScreen edit sessions', () => {
         expect(save).toContain("logger.warn('Saved profiles could not be written for the OAuth edit Save', err)");
         expect(save).toContain('await credentials.rollback()');
         // The success activity and the editor close come only after the write.
-        const write = save.indexOf('await storeSavedServerProfiles(updated, false, profilesUserId, profilesRevision)');
+        const write = save.indexOf('await storeSavedServerProfiles(updated, false, profilesUserId, profilesRevision, profileProxy.profileEdit(editingProfileId))');
         expect(write).toBeGreaterThan(-1);
         for (const after of ["'PROFILE_SAVE'", 'onFormSaved()']) {
             expect(save.indexOf(after), after).toBeGreaterThan(write);

@@ -1355,7 +1355,7 @@ async fn create_provider_from_vault_with_reader(
     // Where the provider lands, from the very config it is built with.
     let destinations =
         crate::ai_core::credential_provider::connection_destinations(&settled_profile, &config);
-    let provider = ProviderFactory::create(&config)
+    let provider = ProviderFactory::create_for_user(&config, user_id)
         .map_err(|e| format!("Failed to create provider for '{}': {}", profile_name, e))?;
     let reconciled_answer =
         reconciled.then(|| crate::jianguoyun_dav_folder::stored_answer(&settled_profile));

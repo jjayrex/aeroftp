@@ -510,6 +510,21 @@ fn score_to_status(score: u8) -> &'static str {
 
 /// Run a full health check for one server
 async fn run_health_check(req: &HealthCheckRequest) -> HealthCheckResult {
+    match crate::transfer_proxy::Route::named(&req.server_id, None) {
+        Ok(route) => route.run(check_server(req)).await,
+        Err(error) => HealthCheckResult {
+            server_id: req.server_id.clone(),
+            host: req.host.clone(),
+            status: "error".into(),
+            score: 0,
+            checks: vec![],
+            checked_at: chrono::Utc::now().to_rfc3339(),
+            error: Some(error),
+        },
+    }
+}
+
+async fn check_server(req: &HealthCheckRequest) -> HealthCheckResult {
     let now = chrono::Utc::now().to_rfc3339();
     let mut checks = Vec::new();
     let is_cloud = is_cloud_protocol(&req.protocol);

@@ -2808,6 +2808,8 @@ impl AppState {
 // ============ Request/Response Structs =====
 #[derive(Serialize, Deserialize)]
 pub struct ConnectionParams {
+    #[serde(default, alias = "savedServerId", alias = "profileId")]
+    profile_id: Option<String>,
     server: String,
     username: String,
     password: String,
@@ -4046,10 +4048,16 @@ fn copy_to_clipboard_blocking(text: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn resolve_hostname(hostname: String, port: u16) -> Result<Option<String>, String> {
+async fn resolve_hostname(
+    hostname: String,
+    port: u16,
+    profile_id: Option<String>,
+) -> Result<Option<String>, String> {
     // This lookup is only for the activity log. A proxied destination
     // must not leak to the local resolver before the real connection.
-    if transfer_proxy::current()
+    if transfer_proxy::Route::load(profile_id.as_deref(), None)
+        .map_err(|e| e.to_string())?
+        .build(transfer_proxy::current)
         .map_err(|e| e.to_string())?
         .is_some()
     {
@@ -4948,6 +4956,8 @@ async fn connect_ftp_inner(
     state
         .ftp_connection_generation
         .fetch_add(1, Ordering::SeqCst);
+    ftp_manager.route = transfer_proxy::Route::load(params.profile_id.as_deref(), owner.user())
+        .map_err(|e| e.to_string())?;
     ftp_manager.set_trust_pasv_address(params.trust_pasv_address);
 
     let do_connect = async {
@@ -6323,6 +6333,7 @@ mod legacy_ftp_generation_tests {
 
     fn params(server: &str) -> ConnectionParams {
         ConnectionParams {
+            profile_id: None,
             server: server.to_string(),
             username: "u".to_string(),
             password: "p".to_string(),
@@ -28806,6 +28817,9 @@ async fn store_credential(
     launch_target: Option<serde_json::Value>,
 ) -> Result<(), String> {
     only_main_window(webview.label(), "store_credential")?;
+    if account.starts_with(transfer_proxy::PROFILE_PREFIX) {
+        return Err("Use the profile proxy settings.".into());
+    }
     // A launch handle resolves here, in this process: the cleartext secret of
     // a launch URL never crosses IPC, the webview passes only the handle and
     // the connection the link named. Both a cleartext password and a handle
@@ -28850,6 +28864,9 @@ async fn store_credential(
 #[tauri::command]
 async fn get_credential(webview: tauri::Webview, account: String) -> Result<String, String> {
     only_main_window(webview.label(), "get_credential")?;
+    if account.starts_with(transfer_proxy::PROFILE_PREFIX) {
+        return Err("Use the profile proxy settings.".into());
+    }
     let store = credential_store::CredentialStore::from_cache()
         .ok_or_else(|| "STORE_NOT_READY".to_string())?;
     if account.starts_with("server_")
@@ -28893,6 +28910,12 @@ async fn save_launch_url_profile_atomic(
     expected_revision: Option<String>,
 ) -> Result<Vec<serde_json::Value>, String> {
     only_main_window(webview.label(), "save_launch_url_profile_atomic")?;
+    if credential_account
+        .as_deref()
+        .is_some_and(|key| key.starts_with(transfer_proxy::PROFILE_PREFIX))
+    {
+        return Err("Use the profile proxy settings.".into());
+    }
     let user_id = user_partitions::active_user_for_save()
         .map_err(|e| format!("Failed to save profile: {e}"))?;
     user_partitions::credential_write_user_guard(user_id, expected_user_id)?;
@@ -28933,6 +28956,9 @@ async fn delete_credential(
     expected_user_id: Option<i64>,
 ) -> Result<(), String> {
     only_main_window(webview.label(), "delete_credential")?;
+    if account.starts_with(transfer_proxy::PROFILE_PREFIX) {
+        return Err("Use the profile proxy settings.".into());
+    }
     let store = credential_store::CredentialStore::from_cache()
         .ok_or_else(|| "STORE_NOT_READY".to_string())?;
     // Like store_credential: a caller that read the data under one account
@@ -30230,7 +30256,7 @@ pub(crate) fn oauth_vault_slug_for_protocol(protocol: &str) -> Option<&'static s
 ///
 /// Included: the main credential, the #215 per-mode snapshots, the OAuth token
 /// (protocol-derived slug) and Jottacloud refresh, all four AeroCrypt overlay
-/// secrets, the Filen CLI API key, the OneDrive drive id/type captured at
+/// secrets, the transfer proxy, the Filen CLI API key, the OneDrive drive id/type captured at
 /// connect, and the native Proton Drive session (tokens plus the key password
 /// from the browser sign-in; it travels in exports like the other secrets,
 /// owner decision 2026-10-17). NON-per-profile keys are deliberately excluded: `oauth_<slug>_client_id`
@@ -30250,6 +30276,7 @@ pub fn per_profile_vault_keys(profile_id: &str, protocol: Option<&str>) -> Vec<S
         format!("aerocrypt_overlay_config_{}", profile_id),
         format!("filen_api_key_{}", profile_id),
         format!("aws_session_token_{}", profile_id),
+        transfer_proxy::profile_key(profile_id),
         format!("onedrive_drive_id_{}", profile_id),
         format!("onedrive_drive_type_{}", profile_id),
         format!("proton_native_session_{}", profile_id),
@@ -30443,6 +30470,15 @@ pub(crate) fn collect_provider_secrets_for_server_for_user(
     // re-imported Filen profile fell back to password + TOTP.
     if let Ok(Some(api_key)) = resolve_user_owner_aware(&format!("filen_api_key_{}", server.id)) {
         out.filen_api_key = Some(api_key.to_string());
+    }
+
+    if let Some(record) = resolve_user_owner_aware(&transfer_proxy::profile_key(&server.id))? {
+        if transfer_proxy::profile::decode(Some(&record))
+            .map_err(|e| e.to_string())?
+            .is_some()
+        {
+            out.transfer_proxy = Some(record.to_string());
+        }
     }
 
     // AWS-11: bundle the per-profile AWS STS session token (`aws_session_token_<id>`)
@@ -30651,6 +30687,7 @@ pub async fn export_server_profiles_core_with_policy(
                         || secrets.oauth_client_secret.is_some()
                         || secrets.filen_api_key.is_some()
                         || secrets.aws_session_token.is_some()
+                        || secrets.transfer_proxy.is_some()
                         || secrets.onedrive_drive_id.is_some()
                         || secrets.onedrive_drive_type.is_some()
                         || secrets.proton_native_session.is_some()
@@ -31076,15 +31113,19 @@ fn import_report(
     report
 }
 
-/// Reject a bundle whose typed `awsSessionToken` for a profile is blank or
-/// whitespace-only BEFORE planning or writing anything: an invalid bundle must
-/// not alter the profile or the vault.
-fn reject_blank_typed_session_tokens(
+/// Validate proxy records and typed AWS session tokens before planning
+/// or writing anything. A malformed bundle must not change the vault.
+fn validate_imported_secrets(
     servers: &[profile_export::ServerProfileExport],
     provider_secrets: &std::collections::HashMap<String, profile_export::ProviderSecrets>,
 ) -> Result<(), String> {
     for server in servers {
         if let Some(secrets) = provider_secrets.get(&server.id) {
+            if let Some(record) = &secrets.transfer_proxy {
+                transfer_proxy::profile::decode(Some(record)).map_err(|_| {
+                    format!("{}: invalid transfer proxy in the backup", server.name)
+                })?;
+            }
             if let Some(token) = &secrets.aws_session_token {
                 if token.trim().is_empty() {
                     return Err(format!(
@@ -31111,7 +31152,7 @@ pub fn preview_server_profiles(
     let file_digest = import_bytes_digest(&bytes);
     let (servers, provider_secrets, metadata) =
         profile_export::import_profiles_from_bytes(&bytes, password).map_err(|e| e.to_string())?;
-    reject_blank_typed_session_tokens(&servers, &provider_secrets)?;
+    validate_imported_secrets(&servers, &provider_secrets)?;
     let prepared = prepare_import(&servers, &provider_secrets, mode, policy, current);
     let mut report = import_report(
         &prepared,
@@ -31172,7 +31213,7 @@ fn import_server_profiles_blocking(
     check_reviewed_file(&bytes, reviewed_digest)?;
     let (servers, provider_secrets, metadata) =
         profile_export::import_profiles_from_bytes(&bytes, &password).map_err(|e| e.to_string())?;
-    reject_blank_typed_session_tokens(&servers, &provider_secrets)?;
+    validate_imported_secrets(&servers, &provider_secrets)?;
     let metadata = serde_json::to_value(&metadata).unwrap_or(serde_json::Value::Null);
     let store = credential_store::CredentialStore::from_cache().ok_or(IMPORT_VAULT_NOT_READY)?;
     user_partitions::init_or_migrate_cli(&store)
@@ -31558,6 +31599,13 @@ pub(crate) fn import_secret_writes(
                     jotta_json,
                 ));
             }
+        }
+        if let Some(record) = &secrets.transfer_proxy {
+            writes.push(SecretWrite::new(
+                transfer_proxy::profile_key(id),
+                Some("transfer_proxy"),
+                record,
+            ));
         }
         if let Some(session_token) = &secrets.aws_session_token {
             writes.push(SecretWrite::new(
@@ -32720,6 +32768,7 @@ mod per_profile_vault_keys_tests {
             "aerocrypt_overlay_config_srv_1_abc",
             "filen_api_key_srv_1_abc",
             "aws_session_token_srv_1_abc",
+            "transfer_proxy_srv_1_abc",
             "onedrive_drive_id_srv_1_abc",
             "onedrive_drive_type_srv_1_abc",
             "proton_native_session_srv_1_abc",
@@ -32867,6 +32916,39 @@ mod per_profile_vault_keys_tests {
                 answer
             );
         }
+    }
+
+    #[test]
+    fn native_backup_restores_a_valid_profile_proxy_as_a_secret_only() {
+        let server = crate::profile_export::ServerProfileExport {
+            id: "srv".into(),
+            ..Default::default()
+        };
+        let servers = [server];
+        let bundle = |value: &str| {
+            std::collections::HashMap::from([(
+                "srv".into(),
+                crate::profile_export::ProviderSecrets {
+                    transfer_proxy: Some(value.to_string()),
+                    ..Default::default()
+                },
+            )])
+        };
+        assert!(super::validate_imported_secrets(&servers, &bundle("broken")).is_err());
+        let proxy = r#"{"endpoint":{"kind":"http","host":"proxy","port":8080,"username":"joe"},"password":"fixture"}"#;
+        let secrets = bundle(proxy);
+        super::validate_imported_secrets(&servers, &secrets).unwrap();
+        let writes = super::import_secret_writes(&servers, &secrets);
+        let write = writes
+            .iter()
+            .find(|w| w.key == "transfer_proxy_srv")
+            .unwrap();
+        assert_eq!(write.kind, Some("transfer_proxy"));
+        assert_eq!(write.value.as_str(), proxy);
+        let restored = super::restored_import_secrets(&servers, &secrets);
+        assert!(!super::redact_imported_server(&servers[0], &restored)
+            .to_string()
+            .contains("fixture"));
     }
 
     #[test]
@@ -34970,6 +35052,7 @@ pub fn run() {
             store_oauth_app,
             transfer_proxy::get_transfer_proxy,
             transfer_proxy::save_transfer_proxy,
+            transfer_proxy::profile::save_profiles_with_proxy,
             transfer_proxy::test_transfer_proxy,
             store_overlay_metadata,
             get_credential,

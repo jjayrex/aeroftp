@@ -1544,7 +1544,7 @@ async fn create_via_factory(
         scrub_secrets(&mut provider_config);
         return Err(error);
     }
-    let mut provider = ProviderFactory::create(&provider_config)
+    let mut provider = ProviderFactory::create_for_user(&provider_config, account)
         .map_err(|e| format!("Failed to create provider: {}", e))?;
     // Jottacloud reads and rotates its refresh chain during `connect`, after
     // the recheck above: bound here, both are the capturing account's.
@@ -1645,7 +1645,8 @@ async fn create_yandex(
             .unwrap_or_default();
         if let Some(access_token) = yandex_oauth_access_token(account, &profile_id) {
             return open_yandex_oauth(
-                YandexDiskProvider::new(access_token, None),
+                crate::transfer_proxy::Route::named(&profile_id, account)?
+                    .build(|| YandexDiskProvider::new(access_token, None)),
                 &profile_id,
                 profile.as_ref(),
                 &config.remote_folder,
@@ -1849,7 +1850,8 @@ async fn create_google_drive(
 ) -> Result<OpenedCloudProvider, String> {
     let app = oauth_app(config, "client_id", "client_secret", account)?;
     let gc = GoogleDriveConfig::new(&app.client_id, &app.client_secret);
-    let mut p = GoogleDriveProvider::new(gc)
+    let mut p = crate::transfer_proxy::Route::named(&app.profile_id, account)?
+        .build(|| GoogleDriveProvider::new(gc))
         .with_profile_id(&app.profile_id)
         .with_credential_user(account);
     p.connect()
@@ -1866,7 +1868,8 @@ async fn create_dropbox(
 ) -> Result<OpenedCloudProvider, String> {
     let app = oauth_app(config, "client_id", "client_secret", account)?;
     let dc = DropboxConfig::new(&app.client_id, &app.client_secret);
-    let mut p = DropboxProvider::new(dc)
+    let mut p = crate::transfer_proxy::Route::named(&app.profile_id, account)?
+        .build(|| DropboxProvider::new(dc))
         .with_profile_id(&app.profile_id)
         .with_credential_user(account);
     p.connect().await.map_err(|e| format!("Dropbox: {}", e))?;
@@ -1881,7 +1884,8 @@ async fn create_onedrive(
 ) -> Result<OpenedCloudProvider, String> {
     let app = oauth_app(config, "client_id", "client_secret", account)?;
     let oc = OneDriveConfig::new(&app.client_id, &app.client_secret);
-    let mut p = OneDriveProvider::new(oc)
+    let mut p = crate::transfer_proxy::Route::named(&app.profile_id, account)?
+        .build(|| OneDriveProvider::new(oc))
         .with_profile_id(&app.profile_id)
         .with_credential_user(account);
     p.connect().await.map_err(|e| format!("OneDrive: {}", e))?;
@@ -1896,7 +1900,8 @@ async fn create_box(
 ) -> Result<OpenedCloudProvider, String> {
     let app = oauth_app(config, "client_id", "client_secret", account)?;
     let bc = BoxConfig::new(&app.client_id, &app.client_secret);
-    let mut p = BoxProvider::new(bc)
+    let mut p = crate::transfer_proxy::Route::named(&app.profile_id, account)?
+        .build(|| BoxProvider::new(bc))
         .with_profile_id(&app.profile_id)
         .with_credential_user(account);
     p.connect().await.map_err(|e| format!("Box: {}", e))?;
@@ -1918,7 +1923,8 @@ async fn create_pcloud(
         .unwrap_or_else(|| "us".to_string());
     app.region = Some(region.clone());
     let pc = PCloudConfig::new(&app.client_id, &app.client_secret, &region);
-    let mut p = PCloudProvider::new(pc)
+    let mut p = crate::transfer_proxy::Route::named(&app.profile_id, account)?
+        .build(|| PCloudProvider::new(pc))
         .with_profile_id(&app.profile_id)
         .with_credential_user(account);
     p.connect().await.map_err(|e| format!("pCloud: {}", e))?;
@@ -1944,7 +1950,8 @@ async fn create_zoho(
         .unwrap_or_else(|| "us".to_string());
     app.region = Some(region.clone());
     let zc = ZohoWorkdriveConfig::new(&app.client_id, &app.client_secret, &region);
-    let mut p = ZohoWorkdriveProvider::new(zc)
+    let mut p = crate::transfer_proxy::Route::named(&app.profile_id, account)?
+        .build(|| ZohoWorkdriveProvider::new(zc))
         .with_profile_id(&app.profile_id)
         .with_credential_user(account);
     p.connect()
@@ -1975,7 +1982,8 @@ async fn create_fourshared(
         access_token_secret: SecretString::from(access_token_secret),
     };
 
-    let mut p = FourSharedProvider::new(fs_config);
+    let mut p = crate::transfer_proxy::Route::named(&app.profile_id, account)?
+        .build(|| FourSharedProvider::new(fs_config));
     p.connect().await.map_err(|e| format!("4shared: {}", e))?;
     enter_profile_root(&mut p, app.root.as_deref()).await?;
     info!("AeroCloud: connected to 4shared");
@@ -2381,7 +2389,7 @@ mod tests {
             .unwrap();
         let recheck = body.find("recheck_connecting_account().await").unwrap();
         let create = body
-            .find("ProviderFactory::create(&provider_config)")
+            .find("ProviderFactory::create_for_user(&provider_config, account)")
             .unwrap();
         assert!(read < recheck && recheck < create);
     }

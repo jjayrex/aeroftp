@@ -135,6 +135,7 @@ pub async fn ssh_shell_open(
     password: Option<String>,
     private_key_path: Option<String>,
     key_passphrase: Option<String>,
+    profile_id: Option<String>,
 ) -> Result<String, String> {
     let config = Config {
         inactivity_timeout: Some(std::time::Duration::from_secs(120)),
@@ -144,14 +145,16 @@ pub async fn ssh_shell_open(
         ..Default::default()
     };
 
-    let mut handle = crate::ssh_client_config::connect(
-        Arc::new(config),
-        &host,
-        port,
-        ShellSshHandler::new(&host, port),
-    )
-    .await
-    .map_err(|e| format!("SSH connect failed: {}", e))?;
+    let mut handle = crate::transfer_proxy::Route::load(profile_id.as_deref(), None)
+        .map_err(|e| e.to_string())?
+        .run(crate::ssh_client_config::connect(
+            Arc::new(config),
+            &host,
+            port,
+            ShellSshHandler::new(&host, port),
+        ))
+        .await
+        .map_err(|e| format!("SSH connect failed: {}", e))?;
 
     // Authenticate. `none` first, as the SFTP provider does: an account the
     // server lets in with no credential (OpenWrt's root with no password

@@ -644,6 +644,12 @@ describe.each(PATHS.map((p, index) => ({ ...p, index })))('$name: a pending DNS 
         expect(activeConnectTokenRef.current).toBeNull();
     });
 
+    it('passes the saved profile to the DNS guard for the same proxy decision as the provider', async () => {
+        const { flows } = await build({ realDns: true });
+        await flows[index](1, { settle: async () => null, loadProfiles: async () => [], prepare: async () => {} });
+        expect(invoke).toHaveBeenCalledWith('resolve_hostname', { hostname: 'dav.jianguoyun.com', port: 443, profileId: 'srv_dav' });
+    });
+
     it('a lookup that answers logs the address and connects under the same attempt', async () => {
         const { flows } = await build({ realDns: true, savedServerId: null });
         expect(await flows[index](1, { settle: async () => null, loadProfiles: async () => [], prepare: async () => {} })).toBe('connected');
@@ -717,7 +723,7 @@ describe.each(PATHS.map((p, index) => ({ ...p, index })))('$name: a pending DNS 
 // leave Escape without an attempt to cancel while the lookup runs (the four
 // paths: provider and FTP, Quick Connect and saved profile).
 describe('every connect DNS row runs under an armed attempt', () => {
-    const rows = [...app.matchAll(/await (?:connectScope\.step\(\(\) => )?logConnectionSteps\((.*), (\w+)\)\)?;\n/g)];
+    const rows = [...app.matchAll(/await (?:connectScope\.step\(\(\) => )?logConnectionSteps\((.*), (\w+), \w+\.savedServerId\)\)?;\n/g)];
 
     it('finds the four connect paths', () => {
         expect(rows).toHaveLength(4);

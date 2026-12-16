@@ -890,6 +890,7 @@
             "doubleClickDesc": "Co się dzieje po kliknięciu dwukrotnym na plik",
             "softwareUpdates": "Aktualizacje oprogramowania",
             "transferProxy": "Serwer proxy do transferów",
+            "useGlobalProxy": "Użyj ustawień globalnych",
             "transferProxyDesc": "Wspólne ustawienie aplikacji i CLI. Wybierz zaufany serwer proxy i po zapisaniu połącz się ponownie.",
             "connectionSettings": "Ustawienia połączenia",
             "connectionTimeout": "Limit czasu połączenia",

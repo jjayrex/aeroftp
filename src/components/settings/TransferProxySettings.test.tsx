@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { TransferProxySettings, useTransferProxy } from './TransferProxySettings';
+import { ProfileTransferProxySettings, TransferProxySettings, useTransferProxy } from './TransferProxySettings';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('../../i18n', () => ({ useTranslation: () => (key: string) => key }));
@@ -15,9 +15,12 @@ let root: Root;
 let model: ReturnType<typeof useTransferProxy>;
 const endpoint = { kind: 'http', host: 'proxy.example', port: 3128, username: 'test' };
 
-function Panel({ open = true }: { open?: boolean }) {
-    model = useTransferProxy(open);
-    return open ? <TransferProxySettings model={model} saving={false} /> : null;
+function Panel({ open = true, profileId }: { open?: boolean; profileId?: string }) {
+    model = useTransferProxy(open, profileId);
+    if (!open) return null;
+    return profileId === undefined
+        ? <TransferProxySettings model={model} saving={false} />
+        : <ProfileTransferProxySettings model={model} saving={false} />;
 }
 
 beforeEach(() => {
@@ -87,4 +90,75 @@ it('does not silently replace an unreadable saved configuration', async () => {
     expect(host.querySelector('select')).toBeNull();
     await act(async () => model.save());
     expect(invoke).toHaveBeenCalledTimes(1);
+});
+
+it('starts new profiles on the global setting without reading or changing the global record', async () => {
+    await act(async () => root.render(<Panel profileId="" />));
+    expect(host.querySelector('summary')?.textContent).toContain('settings.useGlobalProxy');
+    expect(host.querySelector('option')?.textContent).toBe('settings.useGlobalProxy');
+    expect(model.profileEdit('new')).toBeUndefined();
+    await act(async () => model.update({ kind: 'http', host: 'proxy.example' }));
+    expect(model.profileEdit('new')).toEqual({
+        profileId: 'new', proxy: { endpoint: { ...endpoint, username: '', port: 8080 }, password: '' },
+    });
+    await act(async () => model.save());
+    expect(invoke).not.toHaveBeenCalled();
+});
+
+it('preserves a saved proxy on copy, clears explicitly and isolates drafts by profile', async () => {
+    vi.mocked(invoke).mockResolvedValueOnce(endpoint);
+    await act(async () => root.render(<Panel profileId="a" />));
+    expect(invoke).toHaveBeenCalledWith('get_transfer_proxy', { profileId: 'a' });
+    expect(model.canReuse).toBe(true);
+    expect(model.profileEdit('a')).toBeUndefined();
+    expect(model.profileEdit('b')).toEqual({
+        profileId: 'b', sourceId: 'a', proxy: { endpoint, password: '' },
+    });
+    await act(async () => model.update({ kind: 'off' }));
+    expect(model.profileEdit('a')).toEqual({ profileId: 'a', sourceId: 'a', proxy: null });
+    await act(async () => model.update({ kind: 'socks5', username: 'test', host: 'p' }));
+    await act(async () => model.update({ password: 'fixture' }));
+    await act(async () => root.render(<Panel profileId="b" />));
+    expect(model.draft.password).toBe('');
+    expect(model.draft.kind).toBe('off');
+    expect(model.profileEdit('b')).toBeUndefined();
+    expect(invoke).toHaveBeenLastCalledWith('get_transfer_proxy', { profileId: 'b' });
+});
+
+it('blocks copying a profile whose proxy cannot be read', async () => {
+    vi.mocked(invoke).mockRejectedValueOnce('locked');
+    await act(async () => root.render(<Panel profileId="a" />));
+    expect(model.valid).toBe(false);
+    expect(() => model.profileEdit('b')).toThrow('locked');
+});
+
+it('tests an existing override using only the profile ID and the non-secret endpoint', async () => {
+    vi.mocked(invoke).mockResolvedValueOnce(endpoint).mockResolvedValueOnce(7);
+    await act(async () => root.render(<Panel profileId="a" />));
+    expect(host.querySelector('summary')?.textContent).toContain('HTTP CONNECT');
+    await act(async () => host.querySelector('summary')!.click());
+    const target = host.querySelectorAll('input')[4];
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(target, 'ftp.example');
+        target.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => host.querySelector('button')!.click());
+    expect(invoke).toHaveBeenLastCalledWith('test_transfer_proxy', {
+        proxy: { endpoint, password: '' }, profileId: 'a', host: 'ftp.example', port: 443,
+    });
+    expect(host.querySelector('[role=status]')?.textContent).toContain('7 ms');
+    expect(model.dirty).toBe(false);
+    expect(model.profileEdit('a')).toBeUndefined();
+});
+
+it('ignores a late response from a different profile', async () => {
+    let finish!: (value: typeof endpoint) => void;
+    vi.mocked(invoke).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    await act(async () => root.render(<Panel profileId="a" />));
+    expect(model.valid).toBe(false);
+    await act(async () => root.render(<Panel profileId="b" />));
+    await act(async () => finish(endpoint));
+    expect(model.valid).toBe(true);
+    expect(model.draft.kind).toBe('off');
+    expect(model.profileEdit('b')).toBeUndefined();
 });

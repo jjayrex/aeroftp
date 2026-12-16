@@ -457,6 +457,7 @@ function saveSettings(s: TerminalSettings) {
 // ============ Component ============
 
 export interface SshConnectionInfo {
+    profileId?: string;
     host: string;
     port: number;
     username: string;
@@ -861,6 +862,7 @@ export const SSHTerminal: React.FC<SSHTerminalProps> = ({
                 }
                 // Open SSH remote shell
                 const result = await invoke<string>('ssh_shell_open', {
+                    profileId: sshConnection.profileId,
                     host: sshConnection.host,
                     port: sshConnection.port,
                     username: sshConnection.username,

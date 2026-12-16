@@ -36,6 +36,7 @@ const MAX_PAGINATION_PAGES: usize = 100;
 /// HTTP client wrapper that handles auth, versioning, and rate-limit bookkeeping.
 #[derive(Debug)]
 pub struct GitHubHttpClient {
+    pub(super) route: crate::transfer_proxy::Route,
     pub(super) client: Client,
     pub(super) token: SecretString,
     rate_limit: RateLimitState,
@@ -147,6 +148,7 @@ impl GitHubHttpClient {
             })?;
 
         Ok(Self {
+            route: crate::transfer_proxy::Route::capture(),
             client,
             token,
             rate_limit: RateLimitState::new(),

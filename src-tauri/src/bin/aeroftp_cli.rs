@@ -33773,6 +33773,8 @@ struct ConnectMetadata {
     /// saved credential ([`profile_login_and_password`]); `None` for a URL,
     /// a synthesized profile, an MTP device or an OAuth account.
     profile_login: Option<String>,
+    /// Account and saved ID for follow-up requests outside the provider.
+    proxy_profile: Option<(String, Option<i64>)>,
     /// The destination digest of what the connect opened
     /// ([`opened_destination`]); `None` until a connect sets it.
     destination: Option<String>,
@@ -33792,6 +33794,7 @@ impl ConnectMetadata {
             port: config.effective_port(),
             username: config.username.clone().unwrap_or_default(),
             profile_login: None,
+            proxy_profile: None,
             destination: None,
         }
     }
@@ -33822,6 +33825,7 @@ impl ConnectMetadata {
                 .unwrap_or_default()
                 .to_string(),
             profile_login: None,
+            proxy_profile: None,
             destination: None,
         }
     }
@@ -34296,6 +34300,10 @@ async fn connect_with_base_path_from(
                                 opened_profile_destination(&profile, &path, overlay.as_ref());
                             let metadata = ConnectMetadata {
                                 destination: Some(destination),
+                                proxy_profile: profile
+                                    .get("id")
+                                    .and_then(|id| id.as_str())
+                                    .map(|id| (id.to_owned(), account)),
                                 ..metadata
                             };
                             return Ok((p, path, None, metadata));
@@ -34369,6 +34377,10 @@ async fn connect_with_base_path_from(
     };
     let metadata = ConnectMetadata {
         profile_login,
+        proxy_profile: config
+            .extra
+            .get("profile_id")
+            .map(|id| (id.clone(), settle_account)),
         ..ConnectMetadata::from_config(&config)
     };
     let url_target = config.extra.get("url_target").cloned();
@@ -34422,7 +34434,7 @@ async fn connect_with_base_path_from(
 
     dump_connection_info(cli, &config);
 
-    let mut provider = match ProviderFactory::create(&config) {
+    let mut provider = match ProviderFactory::create_for_user(&config, settle_account) {
         Ok(p) => p,
         Err(e) => {
             print_error(
@@ -43050,10 +43062,11 @@ async fn cmd_link(
     cli: &Cli,
     format: OutputFormat,
 ) -> i32 {
-    let (mut provider, initial_path) = match create_and_connect(url, cli, format).await {
-        Ok(v) => v,
-        Err(code) => return code,
-    };
+    let (mut provider, initial_path, metadata) =
+        match create_and_connect_detailed(url, cli, format).await {
+            Ok(v) => v,
+            Err(code) => return code,
+        };
 
     let path = &resolve_cli_remote_path(&initial_path, path);
     if !provider.supports_share_links() {
@@ -43101,7 +43114,7 @@ async fn cmd_link(
             // We use GET, not HEAD: SigV4 presigned URLs are signed for a
             // specific method and HEAD typically returns 403 against them.
             let probe_status = if verify {
-                match probe_share_link(&result.url).await {
+                match probe_share_link(&result.url, metadata.proxy_profile.as_ref()).await {
                     Ok(code) => Some(code),
                     Err(e) => {
                         print_error(format, &format!("link verify failed: {}", e), 4);
@@ -43175,8 +43188,15 @@ async fn cmd_link(
 /// reject HEAD when only `host` is in `SignedHeaders`. We follow up to 5
 /// redirects and use a short timeout so CI does not hang on a misconfigured
 /// provider.
-async fn probe_share_link(url: &str) -> Result<u16, String> {
-    let client = ftp_client_gui_lib::transfer_proxy::http_builder()
+async fn probe_share_link(
+    url: &str,
+    profile: Option<&(String, Option<i64>)>,
+) -> Result<u16, String> {
+    let (id, account) = profile
+        .map(|(id, account)| (Some(id.as_str()), *account))
+        .unwrap_or_default();
+    let client = ftp_client_gui_lib::transfer_proxy::profile_http_builder(id, account)
+        .map_err(|error| error.to_string())?
         .redirect(reqwest::redirect::Policy::limited(5))
         .timeout(std::time::Duration::from_secs(15))
         .build()
@@ -48811,6 +48831,7 @@ async fn cmd_aerorsync_probe(
         // The operator gave a password: the probe logs in with it, never
         // through `none`.
         pinned_password: true,
+        route: Default::default(),
     };
 
     let transport = match RusshSessionTransport::connect(cfg).await {
@@ -101457,6 +101478,7 @@ mod tests {
                 port: 2200,
                 username: "nasuser".to_string(),
                 profile_login: None,
+                proxy_profile: None,
                 destination: None,
             }
         );
@@ -101537,6 +101559,7 @@ mod tests {
                 port: 22022,
                 username: "alice".to_string(),
                 profile_login: None,
+                proxy_profile: None,
                 destination: None,
             }
         );

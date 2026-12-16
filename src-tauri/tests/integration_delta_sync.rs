@@ -1447,6 +1447,7 @@ mod native_against_stock_rsync {
             auth_agent: false,
             pinned_private_key: None,
             pinned_password: false,
+            route: Default::default(),
         };
         // 1 MiB min size so small test payloads still flow through.
         AerorsyncDeltaTransport::new(config, 1024)
@@ -1664,6 +1665,7 @@ mod native_rsync_password_auth {
             auth_agent: false,
             pinned_private_key: None,
             pinned_password: false,
+            route: Default::default(),
         }
     }
 

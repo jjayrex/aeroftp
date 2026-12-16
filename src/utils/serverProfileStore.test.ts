@@ -602,6 +602,24 @@ describe('revertConvertedProfile', () => {
 });
 
 describe('account-bound profile writes', () => {
+    it('saves a separate proxy edit with the profile under the same account and revision', async () => {
+        const profiles = [sampleProfile()];
+        const edit = {
+            profileId: profiles[0].id,
+            proxy: { endpoint: { kind: 'http' as const, host: 'proxy.example', port: 3128, username: 'test' }, password: 'fixture' },
+        };
+        mockInvoke.mockResolvedValueOnce(profiles);
+        await expect(storeSavedServerProfiles(profiles, false, 4, 'r1', edit)).resolves.toEqual(profiles);
+        expect(mockInvoke).toHaveBeenCalledWith('save_profiles_with_proxy', {
+            profiles, edit, expectedUserId: 4, expectedRevision: 'r1',
+        });
+        expect(JSON.stringify(profiles)).not.toContain('fixture');
+        mockInvoke.mockRejectedValueOnce(new Error('PROFILES_CHANGED'));
+        await expect(storeSavedServerProfiles(profiles, false, 4, 'r2', { ...edit, proxy: null })).rejects.toThrow('PROFILES_CHANGED');
+        await expect(storeSavedServerProfiles(profiles, false, undefined, undefined, edit)).rejects.toThrow('STORE_NOT_READY');
+        expect(mockInvoke).toHaveBeenCalledTimes(2);
+    });
+
     it('reads the list together with the account it belongs to', async () => {
         const profiles = [sampleProfile()];
         mockInvoke.mockResolvedValueOnce({ userId: 4, profiles, revision: 'r1' });

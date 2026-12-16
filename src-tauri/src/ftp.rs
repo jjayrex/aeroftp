@@ -118,6 +118,7 @@ impl Default for FtpTimeoutConfig {
 #[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct FtpConnectionSpec {
+    pub(crate) route: crate::transfer_proxy::Route,
     pub server: String,
     pub username: String,
     pub password: SecretString,
@@ -130,6 +131,7 @@ pub struct FtpConnectionSpec {
 }
 
 pub struct FtpManager {
+    pub(crate) route: crate::transfer_proxy::Route,
     stream: Option<AsyncFtpStream>,
     current_path: String,
     server: Option<String>,
@@ -183,6 +185,7 @@ impl FtpManager {
 
     pub fn new() -> Self {
         Self {
+            route: Default::default(),
             stream: None,
             current_path: "/".to_string(),
             server: None,
@@ -203,6 +206,7 @@ impl FtpManager {
     /// trust) before `connect`, as every pooled session does, so a transfer
     /// connection behaves like the session it was derived from.
     pub fn apply_connection_spec(&mut self, spec: &FtpConnectionSpec) {
+        self.route = spec.route.clone();
         self.timeouts = spec.timeouts;
         self.trust_pasv_address = spec.trust_pasv_address;
     }
@@ -235,6 +239,7 @@ impl FtpManager {
             .ok_or(FtpManagerError::NotConnected)?;
 
         Ok(FtpConnectionSpec {
+            route: self.route.clone(),
             server,
             username,
             password,
@@ -260,7 +265,7 @@ impl FtpManager {
             format!("{}:21", server)
         };
 
-        let proxy = crate::transfer_proxy::current()?;
+        let proxy = self.route.build(crate::transfer_proxy::current)?;
         let (host, port) = server_addr
             .rsplit_once(':')
             .and_then(|(h, p)| p.parse::<u16>().ok().map(|p| (h, p)))

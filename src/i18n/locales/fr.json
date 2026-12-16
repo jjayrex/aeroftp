@@ -890,6 +890,7 @@
             "doubleClickDesc": "Ce qui se passe quand vous double-cliquez sur un fichier",
             "softwareUpdates": "Mises à jour logicielles",
             "transferProxy": "Proxy de transfert",
+            "useGlobalProxy": "Utiliser les paramètres globaux",
             "transferProxyDesc": "Ce réglage est commun à l’application et à la CLI. Utilisez un proxy de confiance et reconnectez-vous après l’enregistrement.",
             "connectionSettings": "Paramètres de connexion",
             "connectionTimeout": "Délai d'expiration de la connexion",

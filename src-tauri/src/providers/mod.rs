@@ -6016,8 +6016,22 @@ pub struct ProviderFactory;
 impl ProviderFactory {
     /// Create a new provider instance based on configuration
     pub fn create(config: &ProviderConfig) -> Result<Box<dyn StorageProvider>, ProviderError> {
+        Self::create_for_user(config, None)
+    }
+
+    /// The caller that captured an account while reading its profile must
+    /// read the proxy under that same account, even after a user switch.
+    pub fn create_for_user(
+        config: &ProviderConfig,
+        owner: Option<i64>,
+    ) -> Result<Box<dyn StorageProvider>, ProviderError> {
+        let route = crate::transfer_proxy::Route::load(
+            config.extra.get("profile_id").map(String::as_str),
+            owner,
+        )
+        .map_err(|e| ProviderError::ConnectionFailed(e.to_string()))?;
         let mut filled = with_filled_start_folder(config)?;
-        let built = Self::build(filled.as_ref());
+        let built = route.build(|| Self::build(filled.as_ref()));
         // The filled copy carries the password and every secret in `extra`
         // (key passphrases, API keys, tokens): all cleared once the provider
         // holds its own, as the callers clear theirs.

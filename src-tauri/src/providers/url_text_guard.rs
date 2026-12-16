@@ -693,6 +693,7 @@ const REVIEWED_ERRORS: &[ReviewedError] = &[
     ("bin/aeroftp_cli.rs", "fetch_latest_release_version", ".map_err(|e| format!(\"Cannot query releases API: {}\", e))?", "a reqwest or JSON error for the fixed GitHub releases API URL"),
     ("bin/aeroftp_cli.rs", "fetch_latest_release_version", ".map_err(|e| format!(\"Releases API returned error: {}\", e))?", "a reqwest or JSON error for the fixed GitHub releases API URL"),
     ("bin/aeroftp_cli.rs", "fetch_latest_release_version", ".map_err(|e| format!(\"Invalid releases API response: {}\", e))?;", "a reqwest or JSON error for the fixed GitHub releases API URL"),
+    ("bin/aeroftp_cli.rs", "probe_share_link", ".map_err(|error| error.to_string())?", "profile_http_builder reads the vault before any request and returns only fixed proxy configuration errors"),
     ("bin/aeroftp_cli.rs", "probe_share_link", ".map_err(|e| format!(\"HTTP client init failed: {}\", e))?;", CLIENT_BUILD),
     ("bin/aeroftp_cli.rs", "probe_share_link", ".map_err(|e| format!(\"GET {}: {}\", url, e))?;", "the share link just created, printed as the command result anyway"),
     ("bin/aeroftp_cli.rs", "cmd_jobs_add", "eprintln!(\"Error: {}\", err);", "the error the local daemon answered, shown to the user who ran the command"),

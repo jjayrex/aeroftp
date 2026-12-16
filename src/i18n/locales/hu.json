@@ -890,6 +890,7 @@
             "doubleClickDesc": "Mi történik, amikor dupla kattintanak egy fájlra",
             "softwareUpdates": "Szoftver frissítések",
             "transferProxy": "Átviteli proxy",
+            "useGlobalProxy": "Globális beállítások használata",
             "transferProxyDesc": "Az alkalmazásra és a parancssorra is érvényes. Használjon megbízható proxyt, és mentés után csatlakozzon újra.",
             "connectionSettings": "Kapcsolati beállítások",
             "connectionTimeout": "Kapcsolati időkorlát",

@@ -51,6 +51,7 @@ import { DefaultSaltDisclosure } from './common/DefaultSaltDisclosure';
 import { CopyLinkButton } from './common/CopyLinkButton';
 import { ResetEndpointLink } from './common/ResetEndpointLink';
 import { CopySecretButton } from './common/CopySecretButton';
+import { ProfileTransferProxySettings, useTransferProxy } from './settings/TransferProxySettings';
 import { CopyableFormFields } from './common/CopyableFormFields';
 import { loadFourSharedCredentials } from '../utils/fourSharedCredentials';
 import { OAuthConnect } from './OAuthConnect';
@@ -571,7 +572,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
         // is filled would anchor the overlay at a folder named after the
         // placeholder, and uploads to the real one would go up unencrypted: the
         // backend refuses to unlock it, and this error blocks every save path
-        // (`overlaySaveBlocked`). The check runs on the scope as saved: a
+        // (`profileSaveBlocked`). The check runs on the scope as saved: a
         // relative Overlays Path is nested under the Remote Path, whose
         // template it then carries.
         if (aeroCryptEnabled && providerSupportsCryptOverlay(protocol) && hasUnresolvedUsernameTemplate(
@@ -1138,7 +1139,9 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
     // an invalid or unresolved Overlays Remote Path (#369, `{username}`),
     // default-salt intent the backend would reject for entropy (#276), and an
     // rclone-crypt form recorded for one secret only.
-    const overlaySaveBlocked = aeroCryptConfirmMismatch || !!overlaysRemotePathError || defaultSaltEntropyMismatch || cryptFormsHalfRecorded;
+    const showProfileProxy = !!protocol && !isMtp && !isPeer && !activeBridgeKind && (!!editingProfileId || saveConnection);
+    const profileProxy = useTransferProxy(showProfileProxy, editingProfileId ?? '');
+    const profileSaveBlocked = !profileProxy.valid || aeroCryptConfirmMismatch || !!overlaysRemotePathError || defaultSaltEntropyMismatch || cryptFormsHalfRecorded;
 
     // A sign-in component (OAuthConnect, FourSharedConnect) has already swapped
     // the backend when its onConnected runs (`swapBackend`, which put the live
@@ -1358,14 +1361,15 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
         }
     };
 
-    const persistProfilesForSave = async (profiles: ServerProfile[], credentials?: ProfileCredentialJournal, userId?: number, revision?: string): Promise<ServerProfile[] | null> => {
+    const persistProfilesForSave = async (profiles: ServerProfile[], credentials?: ProfileCredentialJournal, userId?: number, revision?: string, proxyTargetId?: string): Promise<ServerProfile[] | null> => {
         // `userId` binds the write to the account the list was read from (see
         // readSavedServerProfilesForWrite): a switch in between refuses it.
         // The list returned is the one stored, names included: a name another
         // profile holds is stored with " (1)", " (2)", ... (null: not saved).
         try {
             credentials?.assertReady();
-            const stored = await storeSavedServerProfiles(profiles, false, userId, revision);
+            const edit = proxyTargetId ? profileProxy.profileEdit(proxyTargetId) : undefined;
+            const stored = await storeSavedServerProfiles(profiles, false, userId, revision, edit);
             credentials?.commit();
             return stored;
         } catch (err) {
@@ -1386,13 +1390,13 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
         // If editing an existing profile (and not creating a copy), name/saveConnection might be implicit
         if (!protocol) return;
 
-        // The overlay gate (overlaySaveBlocked): a set-once password whose
+        // The overlay gate (profileSaveBlocked): a set-once password whose
         // confirm disagrees (#322; a typo would lock the encrypted blobs
         // forever), an invalid or unresolved Overlays Remote Path (#369),
         // default-salt intent the backend would reject for entropy (#276), or
         // an rclone-crypt form recorded for one secret only. The button is
         // disabled in each state; this is defense-in-depth.
-        if (overlaySaveBlocked) return;
+        if (profileSaveBlocked) return;
 
         // #369: the Remote Path is editable with a bound overlay, but it must
         // still contain the pinned anchor. Saving it elsewhere would leave the
@@ -1556,7 +1560,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
                 return s;
             });
 
-            const storedServers = await persistProfilesForSave(updatedServers, credentials, profilesUserId, profilesRevision);
+            const storedServers = await persistProfilesForSave(updatedServers, credentials, profilesUserId, profilesRevision, editingProfileId);
             if (!storedServers) return;
             if (duplicate) {
                 // The duplicate is recorded in the Activity Log only. A blocking/
@@ -1624,7 +1628,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
             };
 
             const newServers = [...existingServers, newServer];
-            const storedServers = await persistProfilesForSave(newServers, credentials, profilesUserId, profilesRevision);
+            const storedServers = await persistProfilesForSave(newServers, credentials, profilesUserId, profilesRevision, newId);
             if (!storedServers) return;
             if (duplicate) {
                 // Activity-Log only (no flashing alert on save); see the edit path.
@@ -1798,7 +1802,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
         if (remotePathEscapesOverlay) return;
         // This Save also persists overlay edits now (oauthEditHasChanges sees
         // them), so it applies the overlay gate every save path applies.
-        if (overlaySaveBlocked) return;
+        if (profileSaveBlocked) return;
         // A read-modify-write: the strict read refuses a vault it could not
         // reach instead of answering [], which would read as "not found".
         let existingServers: ServerProfile[];
@@ -1842,7 +1846,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
         let stored: ServerProfile[];
         try {
             credentials.assertReady();
-            stored = await storeSavedServerProfiles(updated, false, profilesUserId, profilesRevision);
+            stored = await storeSavedServerProfiles(updated, false, profilesUserId, profilesRevision, profileProxy.profileEdit(editingProfileId));
             credentials.commit();
         } catch (err) {
             try {
@@ -1905,6 +1909,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
             ?? (editingProfile?.id === editingProfileId ? editingProfile : undefined);
         if (!ep) return false;
         return (
+            profileProxy.dirty ||
             (connectionName || ep.name) !== ep.name ||
             (quickConnectDirs.localDir || '') !== (ep.localInitialPath || '') ||
             (quickConnectDirs.remoteDir || '') !== (ep.initialPath || '') ||
@@ -1945,7 +1950,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
         // profile straight into the orphaned state. Defense-in-depth behind
         // the disabled button.
         if (remotePathEscapesOverlay) return;
-        if (overlaySaveBlocked) return;
+        if (profileSaveBlocked) return;
         // Validate name is different
         const profilesRead = await readProfilesForSave();
         if (!profilesRead) return;
@@ -2079,7 +2084,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
         } else {
             newServers.push(newServer);
         }
-        const storedServers = await persistProfilesForSave(newServers, credentials, profilesUserId, profilesRevision);
+        const storedServers = await persistProfilesForSave(newServers, credentials, profilesUserId, profilesRevision, newId);
         if (!storedServers) return;
         // Persist the duplicate's own per-mode credential snapshots (issue
         // #215): the original keeps its own, so this only writes the new id.
@@ -2118,7 +2123,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
         // persisted with a Remote Path that leaves the pinned anchor outside.
         // Defense-in-depth behind the disabled button.
         if (remotePathEscapesOverlay) return;
-        if (overlaySaveBlocked) return;
+        if (profileSaveBlocked) return;
 
         const profilesRead = await readProfilesForSave();
         if (!profilesRead) return;
@@ -2219,7 +2224,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
             await credentials.rollback().catch((e: unknown) => logger.warn('Saved profile credential restoration failed', e));
             return;
         }
-        const storedServers = await persistProfilesForSave(newServers, credentials, profilesUserId, profilesRevision);
+        const storedServers = await persistProfilesForSave(newServers, credentials, profilesUserId, profilesRevision, newId);
         if (!storedServers) {
             await deleteModeCredentials(newId);
             return;
@@ -3023,7 +3028,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
                 </button>
                 <button
                     onClick={handleSaveAsNew}
-                    disabled={loading || remotePathEscapesOverlay || overlaySaveBlocked}
+                    disabled={loading || remotePathEscapesOverlay || profileSaveBlocked}
                     className="flex-1 min-w-[140px] py-3 px-4 rounded-lg font-medium text-white bg-green-600 hover:bg-green-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                     title={t('connection.saveAsNewProfileTitle')}
                 >
@@ -3032,7 +3037,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
                 </button>
                 <button
                     onClick={handleConvertMode}
-                    disabled={loading || remotePathEscapesOverlay || overlaySaveBlocked}
+                    disabled={loading || remotePathEscapesOverlay || profileSaveBlocked}
                     className="flex-1 min-w-[140px] py-3 px-4 rounded-lg font-medium text-white bg-orange-600 hover:bg-orange-700 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                     title={t('connection.convertReplacesOriginal')}
                 >
@@ -3646,6 +3651,9 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
                         )}
                     </div>
                 )}
+                {showProfileProxy && (
+                    <ProfileTransferProxySettings key={editingProfileId || 'new'} model={profileProxy} saving={loading} />
+                )}
                 {/* Total storage (manual): optional cap for backends with no
                     quota API (raw FTP/FTPS/SFTP, most S3/WebDAV) or that
                     expose USED but not TOTAL (Backblaze B2). The provider API
@@ -3718,7 +3726,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
                             </button>
                         )}
                         {showCancelSaveAsNew && editingProfileId && (
-                            <button onClick={handleSaveAsNew} disabled={remotePathEscapesOverlay || overlaySaveBlocked} className="px-4 py-3 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed" title={t('connection.saveAsNew')}>
+                            <button onClick={handleSaveAsNew} disabled={remotePathEscapesOverlay || profileSaveBlocked} className="px-4 py-3 bg-green-600 hover:bg-green-700 text-white font-medium rounded-lg transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed" title={t('connection.saveAsNew')}>
                                 <Copy size={18} />
                             </button>
                         )}
@@ -3729,7 +3737,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
                         )}
                         <button
                             onClick={saveOverride || handleConnectAndSave}
-                            disabled={saveOverride ? (loading || btnDisabled) : (loading || btnDisabled || overlaySaveBlocked || remotePathEscapesOverlay)}
+                            disabled={saveOverride ? (loading || btnDisabled) : (loading || btnDisabled || profileSaveBlocked || remotePathEscapesOverlay)}
                             className={`${(showCancelSaveAsNew || cancelOverride) ? 'flex-1' : 'w-full'} py-3 rounded-lg font-medium text-white cursor-pointer active:scale-[0.98] transition-all flex items-center justify-center gap-2 shadow-[0_1px_3px_rgba(0,0,0,0.08)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.3)] disabled:opacity-50 ${loading ? 'bg-gray-400 !cursor-not-allowed' : buttonColorClass}`}
                         >
                             {loading ? (
@@ -4111,11 +4119,11 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
                         ) : isFourSharedProvider(protocol) ? (
                             <FourSharedConnect
                                 tokenProfileId={fourSharedTokenProfileId}
-                                disabled={remotePathEscapesOverlay || overlaySaveBlocked}
+                                disabled={remotePathEscapesOverlay || profileSaveBlocked}
                                 rightColumn={renderRightColumn(
                                     editingProfileId
                                         ? {
-                                            disabled: !oauthEditHasChanges() || remotePathEscapesOverlay || overlaySaveBlocked,
+                                            disabled: !oauthEditHasChanges() || remotePathEscapesOverlay || profileSaveBlocked,
                                             buttonColorClass: 'bg-green-600 hover:bg-green-700',
                                             hideSaveButton: false,
                                             saveOverride: handleOAuthMetadataSave,
@@ -4125,7 +4133,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
                                         : { disabled: false, buttonColorClass: '', hideSaveButton: true },
                                 )}
                                 onConnected={afterBackendSwap(async (handOff, displayName: string) => {
-                                    if (remotePathEscapesOverlay || overlaySaveBlocked) return;
+                                    if (remotePathEscapesOverlay || profileSaveBlocked) return;
                                     let connectedSavedId: string | undefined = editingProfileId || undefined;
                                     if (saveConnection) {
                                         const profilesRead = await readProfilesForSave();
@@ -4157,7 +4165,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
                                                 ...overlayFields,
                                             };
                                             const newServers = [...existingServers, newServer];
-                                            if (!(await persistProfilesForSave(newServers, credentials, profilesUserId, profilesRevision))) return;
+                                            if (!(await persistProfilesForSave(newServers, credentials, profilesUserId, profilesRevision, newId))) return;
                                             connectedSavedId = newId;
                                             // That id is a profile's now: the next new one takes another.
                                             if (!editingProfileId) setPendingFourSharedProfileId(newFourSharedProfileId());
@@ -4171,7 +4179,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
                                                 customIconUrl: editingProfileId ? customIconForSave : (customIconForSave ?? s.customIconUrl),
                                                 ...overlayFields,
                                             } : s);
-                                            if (!(await persistProfilesForSave(updated, credentials, profilesUserId, profilesRevision))) return;
+                                            if (!(await persistProfilesForSave(updated, credentials, profilesUserId, profilesRevision, duplicate.id))) return;
                                             // Saved onto another profile of that name: the token this attempt
                                             // signed in under moves to it, inside the vault.
                                             if (duplicate.id !== fourSharedTokenProfileId) {
@@ -4185,14 +4193,14 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
                             />
                         ) : isOAuthProvider(protocol) ? (
                             <OAuthConnect
-                                disabled={remotePathEscapesOverlay || overlaySaveBlocked}
+                                disabled={remotePathEscapesOverlay || profileSaveBlocked}
                                 provider={protocol as 'googledrive' | 'googlephotos' | 'dropbox' | 'onedrive' | 'box' | 'pcloud' | 'zohoworkdrive' | 'yandexdisk'}
                                 initialLocalPath={quickConnectDirs.localDir}
                                 onLocalPathChange={(path) => onQuickConnectDirsChange({ ...quickConnectDirs, localDir: path })}
                                 rightColumn={renderRightColumn(
                                     editingProfileId
                                         ? {
-                                            disabled: !oauthEditHasChanges() || remotePathEscapesOverlay || overlaySaveBlocked,
+                                            disabled: !oauthEditHasChanges() || remotePathEscapesOverlay || profileSaveBlocked,
                                             buttonColorClass: 'bg-green-600 hover:bg-green-700',
                                             hideSaveButton: false,
                                             saveOverride: handleOAuthMetadataSave,
@@ -4213,7 +4221,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
                                     // escaping Remote Path + overlay fields below even
                                     // though the footer Save is disabled in this state.
                                     // The overlay gate applies as on every save path.
-                                    if (remotePathEscapesOverlay || overlaySaveBlocked) return;
+                                    if (remotePathEscapesOverlay || profileSaveBlocked) return;
                                     // The saved profile id this live OAuth connection maps to. Seeded
                                     // from editingProfileId (edit mode) so the connect carries a
                                     // savedServerId even when several accounts share the provider:
@@ -4251,7 +4259,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
                                                 ...(extraOptions?.region && { options: { region: extraOptions.region } }),
                                             };
                                             const newServers = [...existingServers, newServer];
-                                            if (!(await persistProfilesForSave(newServers, credentials, profilesUserId, profilesRevision))) return;
+                                            if (!(await persistProfilesForSave(newServers, credentials, profilesUserId, profilesRevision, newId))) return;
                                             connectedSavedId = newId;
                                         } else {
                                             const overlayFields = await aeroCryptOverlayFields(duplicate.id, duplicate.hasStoredAeroCryptPassword, duplicate.hasStoredAeroCryptSalt, duplicate.hasStoredAeroCryptKeyfilePath, credentials.write);
@@ -4267,7 +4275,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
                                                     ...(extraOptions?.region && { options: { ...s.options, region: extraOptions.region } }),
                                                 } : s
                                             );
-                                            if (!(await persistProfilesForSave(updated, credentials, profilesUserId, profilesRevision))) return;
+                                            if (!(await persistProfilesForSave(updated, credentials, profilesUserId, profilesRevision, duplicate.id))) return;
                                             connectedSavedId = duplicate.id;
                                         }
                                     }

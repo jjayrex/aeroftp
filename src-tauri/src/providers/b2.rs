@@ -670,6 +670,7 @@ struct B2UnfinishedUpload {
 /// native multipart path), never to duplicate a live connection.
 #[derive(Clone)]
 pub struct B2Provider {
+    route: crate::transfer_proxy::Route,
     config: B2Config,
     client: reqwest::Client,
     retry_config: HttpRetryConfig,
@@ -723,6 +724,7 @@ impl B2Provider {
             .unwrap_or_else(|_| crate::transfer_proxy::http_client());
         Self {
             config,
+            route: crate::transfer_proxy::Route::capture(),
             client,
             retry_config: HttpRetryConfig::default(),
             account_id: String::new(),
@@ -2609,7 +2611,9 @@ impl B2Provider {
         );
         // A redirect is not followed: the answer that counts is the
         // endpoint's own, and the signed query is not sent on to another host.
-        let probe_client = crate::transfer_proxy::http_builder()
+        let probe_client = self
+            .route
+            .build(crate::transfer_proxy::http_builder)
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(30))
             .build()

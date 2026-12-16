@@ -890,6 +890,7 @@
             "doubleClickDesc": "Što se dogodi kada dvostruko kliknete na datoteku",
             "softwareUpdates": "Ažuriranja softvera",
             "transferProxy": "Proxy za prijenose",
+            "useGlobalProxy": "Koristi globalne postavke",
             "transferProxyDesc": "Vrijedi za aplikaciju i CLI. Koristite pouzdan proxy i ponovno se povežite nakon spremanja.",
             "connectionSettings": "Postavke veze",
             "connectionTimeout": "Vremensko ograničenje veze",

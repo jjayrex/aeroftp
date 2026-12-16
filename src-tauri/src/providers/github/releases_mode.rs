@@ -241,7 +241,9 @@ pub async fn download_release_asset(
     // Source archives use API URLs that redirect: download with a plain HTTP client
     // to avoid GitHub API header conflicts (Accept: application/octet-stream vs vnd.github+json)
     let resp = if asset_name.starts_with("Source code") {
-        crate::transfer_proxy::http_builder()
+        client
+            .route
+            .build(crate::transfer_proxy::http_builder)
             .connect_timeout(crate::providers::http_limits::limit(
                 std::time::Duration::from_secs(30),
             ))

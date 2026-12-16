@@ -890,6 +890,7 @@
             "doubleClickDesc": "Was beim Doppelklick auf eine Datei passiert",
             "softwareUpdates": "Software-Updates",
             "transferProxy": "Proxy für Übertragungen",
+            "useGlobalProxy": "Globale Einstellungen verwenden",
             "transferProxyDesc": "Gilt für App und CLI. Verwenden Sie einen vertrauenswürdigen Proxy und verbinden Sie sich nach dem Speichern erneut.",
             "connectionSettings": "Verbindungseinstellungen",
             "connectionTimeout": "Verbindungs-Timeout",

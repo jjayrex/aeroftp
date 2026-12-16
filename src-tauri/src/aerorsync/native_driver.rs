@@ -8316,6 +8316,7 @@ mod tests {
             auth_agent: false,
             pinned_private_key: None,
             pinned_password: false,
+            route: Default::default(),
         };
 
         let transport = SshRemoteShellTransport::new(ssh_config);
@@ -8421,6 +8422,7 @@ mod tests {
             auth_agent: false,
             pinned_private_key: None,
             pinned_password: false,
+            route: Default::default(),
         };
 
         let run_id = std::time::SystemTime::now()
@@ -13696,6 +13698,7 @@ mod tests {
             auth_agent: false,
             pinned_private_key: None,
             pinned_password: false,
+            route: Default::default(),
         })
     }
 
@@ -13745,6 +13748,7 @@ mod tests {
             auth_agent: false,
             pinned_private_key: None,
             pinned_password: false,
+            route: Default::default(),
         };
         let transport = SshRemoteShellTransport::new(ssh_config);
         let driver = AerorsyncDriver::new(transport, CancelHandle::inert());

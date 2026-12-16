@@ -200,6 +200,7 @@ pub struct SshTransportConfig {
     /// refuses with a typed `PinnedPasswordMismatch` before the socket
     /// opens. The libssh2 leg is key-file only and refuses such a config.
     pub pinned_password: bool,
+    pub route: crate::transfer_proxy::Route,
 }
 
 impl SshTransportConfig {
@@ -226,6 +227,7 @@ impl SshTransportConfig {
             auth_agent: false,
             pinned_private_key: None,
             pinned_password: false,
+            route: Default::default(),
         }
     }
 
@@ -623,7 +625,9 @@ fn connect_and_auth(
     // to blocking mode before handing it to the synchronous SSH library.
     let tcp = tokio::runtime::Handle::current()
         .block_on(async {
-            let stream = crate::transfer_proxy::connect(&config.host, config.port)
+            let stream = config
+                .route
+                .run(crate::transfer_proxy::connect(&config.host, config.port))
                 .await?
                 .into_std()?;
             stream.set_nonblocking(false)?;

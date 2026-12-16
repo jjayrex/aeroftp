@@ -84,6 +84,8 @@ pub fn is_shared_vault_key(key: &str) -> bool {
 pub fn copied_secret_type(base: &str) -> Option<&'static str> {
     if crate::profile_auth::DURABLE_KEY_PREFIXES.contains(&base) {
         Some("oauth")
+    } else if base == "transfer_proxy" {
+        Some("transfer_proxy")
     } else if base == "aws_session_token" {
         Some("aws_session_token")
     } else if base == "filen_api_key" {

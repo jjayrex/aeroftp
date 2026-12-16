@@ -890,6 +890,7 @@
             "doubleClickDesc": "Co se stane při dvojkliku na soubor",
             "softwareUpdates": "Aktualizace softwaru",
             "transferProxy": "Proxy pro přenosy",
+            "useGlobalProxy": "Použít globální nastavení",
             "transferProxyDesc": "Platí pro aplikaci i CLI. Použijte důvěryhodný proxy server a po uložení se znovu připojte.",
             "connectionSettings": "Nastavení připojení",
             "connectionTimeout": "Časový limit připojení",

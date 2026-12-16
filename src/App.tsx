@@ -4154,6 +4154,7 @@ const App: React.FC = () => {
     if (pid === 'infinicloud' && opts?.apiKey && opts?.infinicloudNode) {
       try {
         const quota = await invoke<{ total: number; used: number; available: number }>('infinicloud_quota', {
+          profileId: liveCp.savedServerId,
           node: opts.infinicloudNode,
           username: liveCp.username || '',
           password: liveCp.password || '',
@@ -8462,6 +8463,7 @@ const App: React.FC = () => {
           user: string;
           introduce_code: string;
         }>('infinicloud_discover', {
+          profileId: effectiveParams.savedServerId,
           username: effectiveParams.username || '',
           password: effectiveParams.password || '',
           apiKey: effectiveParams.options.apiKey,
@@ -8770,6 +8772,7 @@ const App: React.FC = () => {
     port: number,
     protocol: string,
     attemptToken?: string | null,
+    profileId?: string,
   ): Promise<{ resolvedIp: string | null; connectingLogId: string | null; hostname: string | null }> => {
     if (!server || CLOUD_API_PROTOCOLS.includes(protocol)) return { resolvedIp: null, connectingLogId: null, hostname: null };
     // The bare host, from a full URL, a host with a path or query, a port or
@@ -8787,7 +8790,7 @@ const App: React.FC = () => {
     // The lookup only feeds this row: it may hold the connect at most
     // DNS_LOG_TIMEOUT_MS, before the connect's own hard timeout is armed.
     const outcome = await settleDnsLookup(
-      invoke<string | null>('resolve_hostname', { hostname, port }),
+      invoke<string | null>('resolve_hostname', { hostname, port, ...(profileId ? { profileId } : {}) }),
       () => !!attemptToken && attemptCancelled(attemptToken),
     );
     if (outcome.kind === 'resolved') {
@@ -8852,9 +8855,9 @@ const App: React.FC = () => {
     humanLog.logRaw('activity.listing_complete', 'INFO', { path, count: String(count) }, 'success'));
 
   // SEC-P1-06: TOFU host key check: returns true if key is accepted or already known
-  const checkSftpHostKey = async (host: string, port: number, connectScope?: ConnectScope): Promise<boolean> => {
+  const checkSftpHostKey = async (host: string, port: number, connectScope?: ConnectScope, profileId?: string): Promise<boolean> => {
     try {
-      const info = await invoke<HostKeyInfo>('sftp_check_host_key', { host, port });
+      const info = await invoke<HostKeyInfo>('sftp_check_host_key', { host, port, profileId });
       if (info.status === 'known') return true;
       if (info.status === 'error') {
         notify.error('Host key error', `Could not verify host key for ${host}:${port}`);
@@ -9563,7 +9566,7 @@ const App: React.FC = () => {
         // it as it was.
         if (isSshProtocol(protocol)) {
           const target = normalizeProviderConnectionParams(effectiveParams);
-          const accepted = await checkSftpHostKey(target.server, target.port || 22);
+          const accepted = await checkSftpHostKey(target.server, target.port || 22, undefined, effectiveParams.savedServerId);
           if (!accepted) { setLoading(false); return; }
           // A newer connect began while the prompt was open: it owns the
           // workspace, so this one ends here, leaving its connection alone.
@@ -9659,7 +9662,7 @@ const App: React.FC = () => {
           heldProbeToken = holdConnectAttempt();
         }
         const connHost = connectLogHost(protocol, effectiveParams.server, providerParams, () => getProviderHostFallback(protocol, effectiveParams.username));
-        const { resolvedIp: connIp, hostname: connLogHost, connectingLogId } = await logConnectionSteps(connHost, effectiveParams.port || 443, protocol, heldProbeToken);
+        const { resolvedIp: connIp, hostname: connLogHost, connectingLogId } = await logConnectionSteps(connHost, effectiveParams.port || 443, protocol, heldProbeToken, effectiveParams.savedServerId);
         const providerReceipt: ConnectReceipt = { phase: connectPhase };
         await connectUnderRow(connectingLogId, () => runConnect('provider_connect', providerParams, undefined, providerReceipt, heldProbeToken));
         const providerReplacedAt = providerReceipt.mark!;
@@ -9882,7 +9885,7 @@ const App: React.FC = () => {
         return;
       }
       ftpHeldToken = holdConnectAttempt();
-      const { resolvedIp: ftpIp, hostname: ftpLogHost, connectingLogId: ftpConnLogId } = await logConnectionSteps(effectiveParams.server, effectiveParams.port || 21, ftpProto, ftpHeldToken);
+      const { resolvedIp: ftpIp, hostname: ftpLogHost, connectingLogId: ftpConnLogId } = await logConnectionSteps(effectiveParams.server, effectiveParams.port || 21, ftpProto, ftpHeldToken, effectiveParams.savedServerId);
       const ftpReceipt: ConnectReceipt = { phase: connectPhase };
       await connectUnderRow(ftpConnLogId, () => runConnect('connect_ftp', {
         ...(effectiveParams as unknown as Record<string, unknown>),
@@ -10184,7 +10187,7 @@ const App: React.FC = () => {
     // left the target tab showing over the previous tab's live connection.
     if (isSshProtocol(targetSession.connectionParams?.protocol)) {
       const target = normalizeProviderConnectionParams(targetSession.connectionParams);
-      const accepted = await connectScope.step(() => checkSftpHostKey(target.server, target.port || 22, connectScope));
+      const accepted = await connectScope.step(() => checkSftpHostKey(target.server, target.port || 22, connectScope, target.savedServerId));
       if (!accepted) { if (fromParked) leaveNothingActive(); return false; }
     }
 
@@ -11112,7 +11115,7 @@ const App: React.FC = () => {
           // A rejected key ends the connect as a cancel: no failure toast, and
           // the callers restore the previous session or reopen the cloud panel.
           if (isSshProtocol(protocol)) {
-            const accepted = await checkSftpHostKey(providerParams.server, providerParams.port);
+            const accepted = await checkSftpHostKey(providerParams.server, providerParams.port, undefined, cloudServer.id);
             if (!accepted) throw new Error(CONNECT_CANCELLED_MARKER);
             if (!ownsPhase()) throw new Error(AEROCLOUD_OPEN_SUPERSEDED);
           }
@@ -11129,6 +11132,7 @@ const App: React.FC = () => {
           // FTP/FTPS: use connect_ftp
           const ftpParams = {
             server: cloudServerString,
+            savedServerId: cloudServer.id,
             username: cloudServer.username || '',
             password: cloudPassword,
             protocol,
@@ -22618,7 +22622,7 @@ const App: React.FC = () => {
                     // known_hosts), asked before the current connection
                     // ends, so a refused key leaves it as it was.
                     if (isSshProtocol(normalizedParams.protocol)) {
-                      const accepted = await connectScope.step(() => checkSftpHostKey(normalizedParams.server, normalizedParams.port || 22, connectScope));
+                      const accepted = await connectScope.step(() => checkSftpHostKey(normalizedParams.server, normalizedParams.port || 22, connectScope, normalizedParams.savedServerId));
                       if (!accepted) return 'pending_human' as const;
                       // A newer connect began while the prompt was open: it
                       // owns the workspace, so this one ends here.
@@ -22701,7 +22705,7 @@ const App: React.FC = () => {
                       savedHeldProbeToken = holdConnectAttempt();
                     }
                     const savedConnHost = connectLogHost(connectedParams.protocol, connectedParams.server, providerParams, () => getProviderHostFallback(connectedParams.protocol, connectedParams.username));
-                    const { resolvedIp: savedIp, hostname: savedConnLogHost, connectingLogId: savedConnLogId } = await connectScope.step(() => logConnectionSteps(savedConnHost, connectedParams.port || 443, connectedParams.protocol || 'ftp', savedHeldProbeToken));
+                    const { resolvedIp: savedIp, hostname: savedConnLogHost, connectingLogId: savedConnLogId } = await connectScope.step(() => logConnectionSteps(savedConnHost, connectedParams.port || 443, connectedParams.protocol || 'ftp', savedHeldProbeToken, connectedParams.savedServerId));
                       const savedProviderReceipt: ConnectReceipt = { phase: connectPhase };
                       await connectUnderRow(savedConnLogId, () => connectScope.step(() => runConnect('provider_connect', providerParams, connectScope, savedProviderReceipt, savedHeldProbeToken)));
                       const savedProviderReplacedAt = savedProviderReceipt.mark!;
@@ -22901,7 +22905,7 @@ const App: React.FC = () => {
                     return 'failed' as const;
                   }
                   savedFtpHeldToken = holdConnectAttempt();
-                  const { resolvedIp: savedFtpIp, hostname: savedFtpLogHost, connectingLogId: savedFtpConnLogId } = await connectScope.step(() => logConnectionSteps(params.server, params.port || 21, savedFtpProto, savedFtpHeldToken));
+                  const { resolvedIp: savedFtpIp, hostname: savedFtpLogHost, connectingLogId: savedFtpConnLogId } = await connectScope.step(() => logConnectionSteps(params.server, params.port || 21, savedFtpProto, savedFtpHeldToken, params.savedServerId));
                   const savedFtpReceipt: ConnectReceipt = { phase: connectPhase };
                   await connectUnderRow(savedFtpConnLogId, () => connectScope.step(() => runConnect('connect_ftp', params as unknown as Record<string, unknown>, connectScope, savedFtpReceipt, savedFtpHeldToken)));
                   const savedFtpReplacedAt = savedFtpReceipt.mark!;
@@ -24672,6 +24676,7 @@ const App: React.FC = () => {
           activeFilePanel={activePanel}
           isCloudConnection={isCloudActive}
           sshConnection={isConnected && isSshProtocol(liveConnectionParams.protocol) ? {
+            profileId: liveConnectionParams.savedServerId,
             host: serverHost(liveConnectionParams.server),
             port: liveConnectionParams.port || 22,
             username: liveConnectionParams.username,
@@ -24679,7 +24684,7 @@ const App: React.FC = () => {
             privateKeyPath: liveConnectionParams.options?.private_key_path,
             keyPassphrase: liveConnectionParams.options?.key_passphrase,
           } : null}
-          onCheckHostKey={checkSftpHostKey}
+          onCheckHostKey={(host, port) => checkSftpHostKey(host, port, undefined, liveConnectionParams.savedServerId)}
           onFileMutation={(target) => {
             setTimeout(() => {
               if (target === 'remote' || target === 'both') {

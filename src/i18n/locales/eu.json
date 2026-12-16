@@ -890,6 +890,7 @@
             "doubleClickDesc": "Zer gertatzen den fitxategi batean klik bikoitza egitean",
             "softwareUpdates": "Software eguneraketak",
             "transferProxy": "Transferentzietarako proxya",
+            "useGlobalProxy": "Erabili ezarpen orokorrak",
             "transferProxyDesc": "Aplikazioan eta CLIan erabiltzen da. Erabili konfiantzazko proxy bat eta konektatu berriro gorde ondoren.",
             "connectionSettings": "Konexioaren ezarpenak",
             "connectionTimeout": "Konexioaren denbora-muga",

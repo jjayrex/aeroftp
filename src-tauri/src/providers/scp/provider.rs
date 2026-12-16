@@ -55,6 +55,7 @@ fn mtime_string(secs: i64) -> Option<String> {
 
 /// SCP over one authenticated SSH connection.
 pub struct ScpProvider {
+    route: crate::transfer_proxy::Route,
     /// The SFTP profile's settings: SCP profiles store exactly what SFTP
     /// profiles store.
     config: SftpConfig,
@@ -86,6 +87,7 @@ impl ScpProvider {
     pub fn new(config: SftpConfig) -> Self {
         Self {
             config,
+            route: crate::transfer_proxy::Route::capture(),
             handle: None,
             session: None,
             owns_connection: true,
@@ -420,14 +422,16 @@ impl StorageProvider for ScpProvider {
             self.config.host,
             self.config.port
         );
-        let handle = ssh_login_pinned(
-            &self.config,
-            false,
-            self.host_key_sha256_hex.clone(),
-            self.private_key.clone(),
-            self.auth_method.clone(),
-        )
-        .await?;
+        let handle = self
+            .route
+            .run(ssh_login_pinned(
+                &self.config,
+                false,
+                self.host_key_sha256_hex.clone(),
+                self.private_key.clone(),
+                self.auth_method.clone(),
+            ))
+            .await?;
         self.start(Arc::new(TokioMutex::new(handle))).await
     }
 
@@ -928,6 +932,7 @@ impl StorageProvider for ScpProvider {
         config.key_passphrase = None;
         Ok(Box::new(Self {
             config,
+            route: self.route.clone(),
             handle: Some(handle.clone()),
             session: Some(session.worker()),
             owns_connection: false,

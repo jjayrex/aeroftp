@@ -890,6 +890,7 @@
             "doubleClickDesc": "Ce se întâmplă când faceți dublu clic pe un fișier",
             "softwareUpdates": "Actualizări software",
             "transferProxy": "Proxy pentru transferuri",
+            "useGlobalProxy": "Folosește setările globale",
             "transferProxyDesc": "Se aplică în aplicație și în CLI. Folosiți un proxy de încredere și reconectați-vă după salvare.",
             "connectionSettings": "Setări conexiune",
             "connectionTimeout": "Expirare conexiune",

@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Outbound storage connections. The CLI may pin a proxy for this process.
-//! Otherwise a new connection uses the shared vault setting. An unavailable
+//! A saved profile override takes priority over the shared vault setting. An unavailable
 //! route is an error, never a request to try the destination directly.
 
+pub(crate) mod profile;
 mod tunnel;
+pub use profile::Route;
+pub(crate) use profile::{key as profile_key, PREFIX as PROFILE_PREFIX};
 
 use crate::credential_store::{off_async_worker, CredentialError, CredentialStore};
 use serde::{Deserialize, Serialize};
@@ -176,14 +179,18 @@ pub fn needs_unlock() -> io::Result<bool> {
 tokio::task_local! { static TEST_PROXY: Arc<Proxy>; }
 
 pub(crate) fn current() -> io::Result<Option<Arc<Proxy>>> {
+    if let Some(proxy) = CLI_PROXY
+        .get()
+        .cloned()
+        .or_else(|| Route::capture().selected())
+    {
+        return Ok(Some(proxy));
+    }
     #[cfg(test)]
     return Ok(TEST_PROXY.try_with(Arc::clone).ok());
 
     #[cfg(not(test))]
     {
-        if let Some(proxy) = CLI_PROXY.get() {
-            return Ok(Some(Arc::clone(proxy)));
-        }
         off_async_worker(|| {
             if let Some(store) = CredentialStore::from_cache() {
                 return saved(&store).map(|p| p.map(Arc::new));
@@ -264,6 +271,15 @@ pub fn http_builder() -> reqwest::ClientBuilder {
     routed_builder(current())
 }
 
+/// Additional HTTP calls made by the CLI after opening a storage provider,
+/// such as checking a generated share link, follow that profile too.
+pub fn profile_http_builder(
+    profile_id: Option<&str>,
+    owner: Option<i64>,
+) -> io::Result<reqwest::ClientBuilder> {
+    Ok(Route::load(profile_id, owner)?.build(http_builder))
+}
+
 pub(crate) fn http_client() -> reqwest::Client {
     http_builder()
         .build()
@@ -276,9 +292,18 @@ fn open_store() -> Result<CredentialStore, String> {
         .ok_or_else(|| LOCKED.into())
 }
 
-fn draft(store: &CredentialStore, mut proxy: Proxy) -> io::Result<Proxy> {
+fn draft(store: &CredentialStore, proxy: Proxy) -> io::Result<Proxy> {
+    draft_for(store, None, None, proxy)
+}
+
+fn draft_for(
+    store: &CredentialStore,
+    owner: Option<i64>,
+    profile_id: Option<&str>,
+    mut proxy: Proxy,
+) -> io::Result<Proxy> {
     if !proxy.endpoint.username.is_empty() && proxy.password.is_empty() {
-        let saved = saved(store)?
+        let saved = profile::saved_for(store, owner, profile_id)?
             .filter(|s| s.endpoint == proxy.endpoint)
             .ok_or_else(|| invalid("Enter the password for this proxy and username."))?;
         proxy.password.clone_from(&saved.password);
@@ -289,10 +314,11 @@ fn draft(store: &CredentialStore, mut proxy: Proxy) -> io::Result<Proxy> {
 #[tauri::command]
 pub(crate) async fn get_transfer_proxy(
     webview: tauri::Webview,
+    profile_id: Option<String>,
 ) -> Result<Option<Endpoint>, String> {
     crate::only_main_window(webview.label(), "get_transfer_proxy")?;
     let store = open_store()?;
-    off_async_worker(|| saved(&store))
+    off_async_worker(|| profile::saved_for(&store, None, profile_id.as_deref()))
         .map(|proxy| proxy.map(|p| p.endpoint.clone()))
         .map_err(|e| e.to_string())
 }
@@ -322,12 +348,14 @@ pub(crate) async fn save_transfer_proxy(
 pub(crate) async fn test_transfer_proxy(
     webview: tauri::Webview,
     proxy: Proxy,
+    profile_id: Option<String>,
     host: String,
     port: u16,
 ) -> Result<u64, String> {
     crate::only_main_window(webview.label(), "test_transfer_proxy")?;
     let store = open_store()?;
-    let proxy = off_async_worker(|| draft(&store, proxy)).map_err(|e| e.to_string())?;
+    let proxy = off_async_worker(|| draft_for(&store, None, profile_id.as_deref(), proxy))
+        .map_err(|e| e.to_string())?;
     let started = Instant::now();
     tokio::time::timeout(Duration::from_secs(10), proxy.connect(&host, port))
         .await

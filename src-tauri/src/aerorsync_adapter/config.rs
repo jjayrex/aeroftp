@@ -76,6 +76,7 @@ pub fn transport_from_rsync_config(
         // The session logged in with a password: every native login repeats
         // it and sends nothing else, `none` included.
         pinned_password: cfg.pinned_password,
+        route: cfg.route.clone(),
         // B.1/B.4: probe stock `rsync --version` on the remote. The
         // parser in `parse_probe_protocol` extracts the numeric
         // protocol version from the multi-line banner. A missing

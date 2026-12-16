@@ -890,6 +890,7 @@
             "doubleClickDesc": "Mitä tapahtuu kun kaksoisnapsautat tiedostoa",
             "softwareUpdates": "Ohjelmistopäivitykset",
             "transferProxy": "Siirtojen välityspalvelin",
+            "useGlobalProxy": "Käytä yleisiä asetuksia",
             "transferProxyDesc": "Koskee sovellusta ja komentoriviä. Käytä luotettavaa välityspalvelinta ja muodosta yhteys uudelleen tallennuksen jälkeen.",
             "connectionSettings": "Yhteyden asetukset",
             "connectionTimeout": "Yhteyden aikakatkaisu",

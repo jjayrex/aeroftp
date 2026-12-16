@@ -155,7 +155,10 @@ async fn check_one(target: &HealthCheckTarget) -> (&'static str, u64) {
         .filter(|p| *p > 0)
         .or(parsed_port)
         .unwrap_or_else(|| default_port(proto));
-    check_tcp(&host, port).await
+    match crate::transfer_proxy::Route::named(&target.id, None) {
+        Ok(route) => route.run(check_tcp(&host, port)).await,
+        Err(_) => ("down", 0),
+    }
 }
 
 /// Start a progressive health scan.

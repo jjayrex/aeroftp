@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import type { ProfileProxyEdit } from '../../utils/userPartitions';
 import { useTranslation } from '../../i18n';
 
-type Endpoint = {
-    kind: 'socks5' | 'http';
-    host: string;
-    port: number;
-    username: string;
-};
+type Endpoint = NonNullable<ProfileProxyEdit['proxy']>['endpoint'];
 type Draft = Omit<Endpoint, 'kind' | 'port'> & {
     kind: Endpoint['kind'] | 'off';
     port: string;
@@ -19,7 +15,11 @@ const validPort = (port: string) => /^\d+$/.test(port) && Number(port) > 0 && Nu
 
 // Keep the proxy draft separate from AppSettings, which is also published
 // through window events. Only the dedicated vault commands receive this data.
-export function useTransferProxy(open: boolean) {
+// An empty profile ID is a new, unsaved profile. Only an omitted ID
+// addresses the global setting.
+export function useTransferProxy(open: boolean, profileId?: string) {
+    const isProfile = profileId !== undefined;
+    const [loadedId, setLoadedId] = useState<string>();
     const [saved, setSaved] = useState<Endpoint | null>();
     const [draft, setDraft] = useState<Draft>(empty);
     const [error, setError] = useState('');
@@ -27,19 +27,25 @@ export function useTransferProxy(open: boolean) {
 
     useEffect(() => {
         let disposed = false;
+        setLoadedId(profileId);
         setSaved(undefined);
         setError('');
         setDraft(empty);
         setDirty(false);
-        if (open) {
-            invoke<Endpoint | null>('get_transfer_proxy').then(endpoint => {
+        if (open && profileId === '') {
+            setSaved(null);
+        } else if (open) {
+            const load = profileId
+                ? invoke<Endpoint | null>('get_transfer_proxy', { profileId })
+                : invoke<Endpoint | null>('get_transfer_proxy');
+            load.then(endpoint => {
                 if (disposed) return;
                 setSaved(endpoint);
                 if (endpoint) setDraft({ ...endpoint, port: String(endpoint.port), password: '' });
             }).catch(reason => { if (!disposed) setError(String(reason)); });
         }
         return () => { disposed = true; };
-    }, [open]);
+    }, [open, profileId]);
 
     const update = (patch: Partial<Draft>) => {
         setDraft(previous => {
@@ -58,27 +64,53 @@ export function useTransferProxy(open: boolean) {
     const { kind, host, port, username, password } = draft;
     const canReuse = !!username && saved?.kind === kind && saved.host === host.trim()
         && saved.port === Number(port) && saved.username === username;
-    const valid = kind === 'off' || (!!host.trim() && validPort(port)
-        && (username ? !!password || canReuse : !password));
+    const ready = loadedId === profileId && saved !== undefined;
+    const valid = !open || (!isProfile && !dirty) || (ready && (kind === 'off' || (!!host.trim() && validPort(port)
+        && (username ? !!password || canReuse : !password))));
     const proxy = kind === 'off' ? null : {
         endpoint: { kind, host: host.trim(), port: Number(port), username }, password,
     };
+    const profileEdit = (target: string): ProfileProxyEdit | undefined => {
+        if (!isProfile || !open) return;
+        if (!valid) throw new Error(error || 'Invalid profile proxy settings.');
+        // Save as new and mode conversion must copy even an unchanged override.
+        if (!dirty && (!proxy || profileId === target)) return;
+        return { profileId: target, sourceId: profileId || undefined, proxy };
+    };
     const save = async () => {
-        if (!dirty) return;
+        if (isProfile || !dirty || !valid) return;
         await invoke('save_transfer_proxy', { proxy });
         setSaved(proxy?.endpoint ?? null);
         setDraft(previous => ({ ...previous, password: '' }));
         setDirty(false);
     };
-    return { draft, proxy, saved, error, dirty, valid, canReuse, update, save };
+    return { draft, proxy, saved, error, dirty, valid, canReuse, update, save, profileId, profileEdit };
 }
 
 type Model = ReturnType<typeof useTransferProxy>;
 const field = 'mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100';
 
-export function TransferProxySettings({ model, saving }: { model: Model; saving: boolean }) {
+type Props = { model: Model; saving: boolean };
+
+export function ProfileTransferProxySettings({ model, saving }: Props) {
     const t = useTranslation();
-    const { draft, proxy, saved, error, valid, canReuse, update } = model;
+    const label = model.saved === undefined ? t('common.loading')
+        : model.draft.kind === 'off' ? t('settings.useGlobalProxy')
+        : model.draft.kind === 'http' ? 'HTTP CONNECT' : 'SOCKS5';
+    return <details data-agent="deny" className="min-w-0 text-sm text-gray-700 dark:text-gray-200">
+        <summary className="cursor-pointer py-1 font-medium">
+            {t('settings.transferProxy')}
+            <span className={model.valid ? 'ml-2 text-xs font-normal text-gray-500 dark:text-gray-400' : 'ml-2 text-xs text-red-500'}>
+                {model.error || label}
+            </span>
+        </summary>
+        <TransferProxySettings model={model} saving={saving} />
+    </details>;
+}
+
+export function TransferProxySettings({ model, saving }: Props) {
+    const t = useTranslation();
+    const { draft, proxy, saved, error, valid, canReuse, update, profileId } = model;
     const [target, setTarget] = useState('');
     const [port, setPort] = useState('443');
     const [testing, setTesting] = useState(false);
@@ -89,7 +121,7 @@ export function TransferProxySettings({ model, saving }: { model: Model; saving:
         setTesting(true);
         setResult(undefined);
         try {
-            setResult(await invoke<number>('test_transfer_proxy', { proxy, host: target.trim(), port: Number(port) }));
+            setResult(await invoke<number>('test_transfer_proxy', { proxy, host: target.trim(), port: Number(port), ...(profileId ? { profileId } : {}) }));
         } catch (reason) {
             setResult(String(reason));
         } finally {
@@ -98,20 +130,20 @@ export function TransferProxySettings({ model, saving }: { model: Model; saving:
     };
 
     return <fieldset data-agent="deny" disabled={saving || testing}
-        className="space-y-3 rounded-lg border border-gray-200 p-4 text-sm dark:border-gray-700">
-        <legend className="px-1 font-medium">{t('settings.transferProxy')}</legend>
+        className="min-w-0 space-y-3 rounded-lg border border-gray-200 p-4 text-sm dark:border-gray-700">
+        <legend className={profileId === undefined ? 'px-1 font-medium' : 'sr-only'}>{t('settings.transferProxy')}</legend>
         {error ? <p role="alert" className="text-red-500">{error}</p> : saved === undefined ?
             <p>{t('common.loading')}</p> : <>
             <label className="block">{t('connection.protocol')}
                 <select className={field} value={draft.kind} onChange={event => update({ kind: event.target.value as Draft['kind'] })}>
-                    <option value="off">{t('settings.disabled')}</option>
+                    <option value="off">{profileId === undefined ? t('settings.disabled') : t('settings.useGlobalProxy')}</option>
                     <option value="socks5">SOCKS5</option>
                     <option value="http">HTTP CONNECT</option>
                 </select>
             </label>
             <p className="text-xs text-gray-500 dark:text-gray-400">{t('settings.transferProxyDesc')}</p>
             {proxy && <>
-                <div className="grid grid-cols-[1fr_6rem] gap-3">
+                <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-3">
                     <label>{t('settings.host')}
                         <input className={field} value={draft.host} autoComplete="off" spellCheck={false} required
                             onChange={event => update({ host: event.target.value })} />
@@ -121,7 +153,7 @@ export function TransferProxySettings({ model, saving }: { model: Model; saving:
                             onChange={event => update({ port: event.target.value })} />
                     </label>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid min-w-0 grid-cols-2 gap-3">
                     <label>{t('settings.username')} ({t('common.optional')})
                         <input className={field} value={draft.username} autoComplete="off" spellCheck={false}
                             onChange={event => update({ username: event.target.value })} />
@@ -132,7 +164,7 @@ export function TransferProxySettings({ model, saving }: { model: Model; saving:
                             required={!!draft.username && !canReuse} onChange={event => update({ password: event.target.value })} />
                     </label>
                 </div>
-                <div className="grid grid-cols-[1fr_6rem_auto] items-end gap-3 border-t border-gray-200 pt-3 dark:border-gray-700">
+                <div className="grid grid-cols-[minmax(0,1fr)_5rem_auto] items-end gap-3 border-t border-gray-200 pt-3 dark:border-gray-700">
                     <label>{t('transfer.crossProfile.destination')}
                         <input value={target} className={field} autoComplete="off" spellCheck={false}
                             onChange={event => setTarget(event.target.value)} />

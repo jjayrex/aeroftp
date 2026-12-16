@@ -4189,6 +4189,8 @@ pub(crate) fn relocate_secret_kind(credential_key: &str) -> &'static str {
         "aerocrypt_overlay_config"
     } else if credential_key.starts_with("filen_api_key_") {
         "filen_api_key"
+    } else if credential_key.starts_with(crate::transfer_proxy::PROFILE_PREFIX) {
+        "transfer_proxy"
     } else if credential_key.starts_with("aws_session_token_") {
         "aws_session_token"
     } else if credential_key.starts_with("onedrive_drive_id_") {
@@ -10853,7 +10855,8 @@ pub(crate) fn delete_credential_checked_with(
 /// Token types that belong to one user only: OAuth tokens, Jottacloud
 /// refresh chains, native Proton Drive sessions, AWS STS session tokens, and
 /// Filen CLI API keys.
-const PRIVATE_TOKEN_TYPES: [&str; 5] = [
+const PRIVATE_TOKEN_TYPES: [&str; 6] = [
+    "transfer_proxy",
     "oauth",
     "jottacloud_refresh",
     "proton_native_session",
@@ -10929,6 +10932,9 @@ fn is_github_app_pem_key(credential_id: &str) -> bool {
 /// [`is_github_app_pem_key`]), or a Jottacloud refresh chain. `None` for every
 /// other key.
 pub fn private_token_type(credential_id: &str) -> Option<&'static str> {
+    if credential_id.starts_with(crate::transfer_proxy::PROFILE_PREFIX) {
+        return Some("transfer_proxy");
+    }
     if credential_id == "jottacloud_refresh" || credential_id.starts_with("jottacloud_refresh_") {
         return Some("jottacloud_refresh");
     }
@@ -16030,6 +16036,54 @@ mod tests {
         (
             env, guard, root_guard, temporary, store, conn, root, user_id,
         )
+    }
+
+    #[test]
+    fn profile_transfer_proxy_is_bound_to_the_saved_id_and_can_be_cleared() {
+        use crate::transfer_proxy::{profile_key, Route};
+        let (_env, _guard, _root, _tmp, store, mut conn, root, user_id) =
+            atomic_save_fixture("atomic-proxy-pass");
+        let profiles = vec![
+            json!({"id":"srv_a","name":"A","host":"same"}),
+            json!({"id":"srv_b","name":"B","host":"same"}),
+        ];
+        let key = profile_key("srv_a");
+        let save = |conn: &mut Connection, value: &str| {
+            let rev = list_server_profiles_at_revision(conn, &root, user_id)
+                .unwrap()
+                .1;
+            save_profiles_and_credential_at_revision(
+                conn,
+                &store,
+                &root,
+                user_id,
+                Some(&rev),
+                &profiles,
+                &key,
+                value,
+            )
+            .unwrap()
+        };
+        let stored = save(
+            &mut conn,
+            r#"{"endpoint":{"kind":"socks5","host":"proxy","port":1080,"username":"alice"},"password":"fixture-secret"}"#,
+        );
+        assert!(!serde_json::to_string(&stored)
+            .unwrap()
+            .contains("fixture-secret"));
+        let resolve = |id| {
+            Route::from_store(&store, Some(user_id), id)
+                .unwrap()
+                .selected()
+        };
+        assert!(resolve("srv_a").is_some());
+        assert!(Route::from_store(&store, None, "srv_a")
+            .unwrap()
+            .selected()
+            .is_some());
+        assert!(resolve("srv_b").is_none());
+        save(&mut conn, "null");
+        assert!(resolve("srv_a").is_none());
     }
 
     /// A revision made stale by another writer is refused even when the save
@@ -26692,6 +26746,7 @@ mod tests {
     #[test]
     fn every_private_token_key_maps_to_its_type_and_no_other_key_does() {
         let private = [
+            ("transfer_proxy_srv_1", "transfer_proxy"),
             ("jottacloud_refresh", "jottacloud_refresh"),
             ("jottacloud_refresh_srv_1", "jottacloud_refresh"),
             ("oauth_google", "oauth"),

@@ -3095,8 +3095,10 @@ pub async fn provider_discover_targets(
             _ => unreachable!("protocol guard and provider mapping must agree"),
         })
     };
+    let route = crate::transfer_proxy::Route::load(params.profile_id.as_deref(), owner.user())
+        .map_err(|error| error.to_string())?;
     let mut targets: Vec<ConnectionTarget> =
-        match tokio::time::timeout(DISCOVERY_TIMEOUT, discovery).await {
+        match tokio::time::timeout(DISCOVERY_TIMEOUT, route.run(discovery)).await {
             Ok(result) => result?,
             Err(_) => return Err(
                 "Target discovery timed out. Check the endpoint and credentials, then try again."
@@ -3272,7 +3274,7 @@ where
     }
 
     // Create provider using factory
-    let mut provider = ProviderFactory::create(&config)
+    let mut provider = ProviderFactory::create_for_user(&config, owner.user())
         .map_err(|e| format!("Failed to create provider: {}", e))?;
     // A3-05: Zeroize password after it has been consumed by the provider
     config.zeroize_password();
@@ -10445,7 +10447,8 @@ pub async fn oauth2_connect(
     // Registered through the install, so a cancel while it waits for the slot
     // is still seen there.
     let registration = ConnectRegistration::new(&cancel_registry, params.connect_token.as_deref());
-    let provider = registration.run(build_provider).await?;
+    let route = crate::transfer_proxy::Route::named(&params.profile_id, owner.user())?;
+    let provider = registration.run(route.run(build_provider)).await?;
 
     let display_name = provider.display_name();
     let account_email = provider.account_email();
@@ -10763,7 +10766,9 @@ async fn pcloud_exchange_code(
         ]
     };
 
-    let http = crate::transfer_proxy::http_client();
+    let http = crate::transfer_proxy::Route::load(Some(config.profile_id()), credential_user)
+        .map_err(|e| ProviderError::ConnectionFailed(e.to_string()))?
+        .build(crate::transfer_proxy::http_client);
     let mut last_error = String::new();
 
     for endpoint in &endpoints {
@@ -12593,7 +12598,8 @@ pub async fn fourshared_connect(
         access_token_secret: access_token_secret.into(),
     };
 
-    let mut provider = FourSharedProvider::new(config);
+    let mut provider = crate::transfer_proxy::Route::named(&params.profile_id, owner.user())?
+        .build(|| FourSharedProvider::new(config));
     // #360: cancellable connect (Esc / "still connecting" Cancel).
     // Registered through the install, so a cancel while it waits for the slot
     // is still seen there.

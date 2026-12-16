@@ -890,6 +890,7 @@
             "doubleClickDesc": "Mis juhtub, kui kahe korda klikkida failil",
             "softwareUpdates": "Tarkvara uuendused",
             "transferProxy": "Edastuste puhverserver",
+            "useGlobalProxy": "Kasuta üldsätteid",
             "transferProxyDesc": "Kehtib rakenduses ja käsureal. Kasuta usaldusväärset puhverserverit ja ühendu pärast salvestamist uuesti.",
             "connectionSettings": "Ühenduse seaded",
             "connectionTimeout": "Ühenduse aegumine",

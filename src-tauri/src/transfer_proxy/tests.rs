@@ -337,19 +337,23 @@ async fn ftp_provider_uses_proxy_for_login_and_passive_payload() {
         }
         panic!("no download");
     });
-    let mut ftp = FtpProvider::new(FtpConfig {
-        host: "files.invalid".into(),
-        port: 21,
-        username: "test".into(),
-        password: String::from("fixture").into(),
-        initial_path: None,
-        tls_mode: FtpTlsMode::None,
-        verify_cert: true,
-        trust_pasv_address: false,
+    // Build under the profile scope, then dial outside it. Both sessions
+    // must keep this override even when the global proxy is unavailable.
+    let mut ftp = Route::for_test(route).build(|| {
+        FtpProvider::new(FtpConfig {
+            host: "files.invalid".into(),
+            port: 21,
+            username: "test".into(),
+            password: String::from("fixture").into(),
+            initial_path: None,
+            tls_mode: FtpTlsMode::None,
+            verify_cert: true,
+            trust_pasv_address: false,
+        })
     });
     tokio::time::timeout(
         Duration::from_secs(5),
-        TEST_PROXY.scope(route, async {
+        TEST_PROXY.scope(Arc::new(proxy(Kind::Http, 1, false)), async {
             ftp.connect().await.unwrap();
             assert_eq!(ftp.download_to_bytes("/file").await.unwrap(), b"file");
             server.await.unwrap();

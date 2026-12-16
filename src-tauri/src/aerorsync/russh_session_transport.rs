@@ -420,10 +420,16 @@ impl RusshSessionTransport {
 
         let handler = RusshHandler::new(config.host_key_policy.clone());
         let addr = format!("{}:{}", config.host, config.port);
-        let mut handle =
-            crate::ssh_client_config::connect(russh_config, &config.host, config.port, handler)
-                .await
-                .map_err(|e| connect_error(&addr, e))?;
+        let mut handle = config
+            .route
+            .run(crate::ssh_client_config::connect(
+                russh_config,
+                &config.host,
+                config.port,
+                handler,
+            ))
+            .await
+            .map_err(|e| connect_error(&addr, e))?;
 
         // Auth precedence: password > agent > key-file. The paths are
         // exclusive on purpose: a profile that ships several credentials
@@ -719,6 +725,7 @@ pub(crate) fn test_dummy_config() -> SshTransportConfig {
         auth_agent: false,
         pinned_private_key: None,
         pinned_password: false,
+        route: Default::default(),
     }
 }
 

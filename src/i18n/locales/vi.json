@@ -890,6 +890,7 @@
             "doubleClickDesc": "Điều gì sẽ xảy ra khi bạn nhấp đôi vào tệp",
             "softwareUpdates": "Cập nhật phần mềm",
             "transferProxy": "Proxy truyền tệp",
+            "useGlobalProxy": "Dùng cài đặt chung",
             "transferProxyDesc": "Áp dụng cho ứng dụng và CLI. Hãy dùng proxy đáng tin cậy và kết nối lại sau khi lưu.",
             "connectionSettings": "Cài đặt kết nối",
             "connectionTimeout": "Hết giờ kết nối",

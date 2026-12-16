@@ -66,6 +66,17 @@ export interface ScopedServerProfiles {
 export const loadActiveServerProfilesScoped = (): Promise<ScopedServerProfiles> =>
     invoke<ScopedServerProfiles>('user_partitions_load_active_server_profiles_scoped');
 
+// Passed separately from ServerProfile so a proxy password can never be
+// included in the profile list, change events or local storage.
+export interface ProfileProxyEdit {
+    profileId: string;
+    sourceId?: string;
+    proxy: {
+        endpoint: { kind: 'socks5' | 'http'; host: string; port: number; username: string };
+        password: string;
+    } | null;
+}
+
 /**
  * Replace the active account's profiles. With `expectedUserId` (from
  * {@link loadActiveServerProfilesScoped}) the backend refuses the write with
@@ -75,8 +86,11 @@ export const loadActiveServerProfilesScoped = (): Promise<ScopedServerProfiles> 
  * Resolves to the list stored: a profile saved onto a name another one holds
  * comes back with the first free " (1)", " (2)", ... (`util::profile_name`).
  */
-export const saveActiveServerProfiles = (profiles: ServerProfile[], expectedUserId?: number, expectedRevision?: string): Promise<ServerProfile[] | undefined> =>
-    invoke<ServerProfile[] | undefined>(
+export const saveActiveServerProfiles = (
+    profiles: ServerProfile[], expectedUserId?: number, expectedRevision?: string, edit?: ProfileProxyEdit,
+): Promise<ServerProfile[] | undefined> => edit
+    ? invoke<ServerProfile[]>('save_profiles_with_proxy', { profiles, edit, expectedUserId, expectedRevision })
+    : invoke<ServerProfile[] | undefined>(
         'user_partitions_save_active_server_profiles',
         expectedUserId === undefined ? { profiles } : { profiles, expectedUserId, expectedRevision },
     );

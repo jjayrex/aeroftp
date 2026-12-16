@@ -1442,6 +1442,7 @@
             "doubleClickDesc": "Cosa succede quando fai doppio clic su un file",
             "softwareUpdates": "Aggiornamenti Software",
             "transferProxy": "Proxy per i trasferimenti",
+            "useGlobalProxy": "Usa le impostazioni globali",
             "transferProxyDesc": "Vale per l’app e la CLI. Usa un proxy affidabile e riconnettiti dopo il salvataggio.",
             "connectionSettings": "Impostazioni Connessione",
             "connectionTimeout": "Timeout Connessione",
