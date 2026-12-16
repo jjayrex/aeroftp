@@ -889,6 +889,8 @@
             "doubleClickDownload": "ჩამოტვირთვა/ატვირთვა",
             "doubleClickDesc": "რა ხდება ფაილზე ორმაგი დაჭერის დროს",
             "softwareUpdates": "პროგრამული განახლებები",
+            "transferProxy": "გადაცემის პროქსი",
+            "transferProxyDesc": "ვრცელდება აპსა და CLI-ზე. გამოიყენეთ სანდო პროქსი და შენახვის შემდეგ ხელახლა დაუკავშირდით.",
             "connectionSettings": "კავშირის პარამეტრები",
             "connectionTimeout": "კავშირის ტაიმაუტი",
             "connectionTimeoutDesc": "დრო, რის შემდეგაც კავშირის მცდელობა წყდება",

@@ -390,7 +390,7 @@ impl DrimeCloudProvider {
     pub fn new(config: DrimeCloudConfig) -> Self {
         let mut default_headers = reqwest::header::HeaderMap::new();
         default_headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
-        let client = reqwest::Client::builder()
+        let client = crate::transfer_proxy::http_builder()
             .user_agent(crate::providers::AEROFTP_USER_AGENT)
             .connect_timeout(crate::providers::http_limits::limit(
                 std::time::Duration::from_secs(30),
@@ -400,7 +400,7 @@ impl DrimeCloudProvider {
             ))
             .default_headers(default_headers)
             .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
+            .unwrap_or_else(|_| crate::transfer_proxy::http_client());
         Self {
             config,
             client,

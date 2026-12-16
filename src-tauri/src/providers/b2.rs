@@ -716,11 +716,11 @@ pub struct B2Provider {
 
 impl B2Provider {
     pub fn new(config: B2Config) -> Self {
-        let client = reqwest::Client::builder()
+        let client = crate::transfer_proxy::http_builder()
             .timeout(Duration::from_secs(120))
             .pool_idle_timeout(Duration::from_secs(60))
             .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
+            .unwrap_or_else(|_| crate::transfer_proxy::http_client());
         Self {
             config,
             client,
@@ -2609,7 +2609,7 @@ impl B2Provider {
         );
         // A redirect is not followed: the answer that counts is the
         // endpoint's own, and the signed query is not sent on to another host.
-        let probe_client = reqwest::Client::builder()
+        let probe_client = crate::transfer_proxy::http_builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(30))
             .build()

@@ -889,6 +889,8 @@
             "doubleClickDownload": "Ladda ner/Ladda upp",
             "doubleClickDesc": "Vad som händer när du dubbelklickar på en fil",
             "softwareUpdates": "Programuppdateringar",
+            "transferProxy": "Proxy för överföringar",
+            "transferProxyDesc": "Gäller både appen och CLI. Använd en betrodd proxy och anslut igen när du har sparat.",
             "connectionSettings": "Anslutningsinställningar",
             "connectionTimeout": "Anslutningsöverslanning",
             "connectionTimeoutDesc": "Tid innan anslutningsförsöket tar timeout",

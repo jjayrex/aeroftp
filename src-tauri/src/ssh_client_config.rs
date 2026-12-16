@@ -5,6 +5,24 @@ use std::borrow::Cow;
 
 use russh::{kex, Preferred};
 
+/// Keep the same russh handler and destination identity on every route.
+pub(crate) async fn connect<H: russh::client::Handler + 'static>(
+    config: std::sync::Arc<russh::client::Config>,
+    host: &str,
+    port: u16,
+    handler: H,
+) -> Result<russh::client::Handle<H>, H::Error> {
+    let stream = crate::transfer_proxy::connect(host, port)
+        .await
+        .map_err(russh::Error::from)?;
+    if config.nodelay {
+        if let Err(e) = stream.set_nodelay(true) {
+            tracing::warn!("SSH TCP_NODELAY failed: {e}");
+        }
+    }
+    russh::client::connect_stream(config, stream, handler).await
+}
+
 /// Shared SSH client policy. NIST ECDH gives standards-compliant servers an
 /// efficient SHA-2 alternative to finite-field GEX without lowering its floor.
 /// Legacy `ssh-rsa` (SHA-1 signatures) is the last host-key algorithm.

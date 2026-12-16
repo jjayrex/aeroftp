@@ -211,7 +211,7 @@ impl SwiftProvider {
     /// Build the provider and its HTTP client, with the limits of [`crate::providers::http_limits`].
     /// Nothing is sent until the first request.
     pub fn new(config: SwiftConfig) -> Self {
-        let client = Client::builder()
+        let client = crate::transfer_proxy::http_builder()
             .user_agent(crate::providers::AEROFTP_USER_AGENT)
             .connect_timeout(crate::providers::http_limits::limit(Duration::from_secs(
                 30,
@@ -226,7 +226,7 @@ impl SwiftProvider {
             .redirect(reqwest::redirect::Policy::none())
             .danger_accept_invalid_certs(!config.verify_cert)
             .build()
-            .unwrap_or_else(|_| Client::new());
+            .unwrap_or_else(|_| crate::transfer_proxy::http_client());
 
         Self {
             config,

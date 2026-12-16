@@ -619,9 +619,19 @@ fn connect_and_auth(
             "the session logged in with a password; the libssh2 leg cannot repeat it",
         ));
     }
-    let tcp = TcpStream::connect((config.host.as_str(), config.port)).map_err(|e| {
-        AerorsyncError::transport(format!("tcp connect {}:{}: {e}", config.host, config.port))
-    })?;
+    // This libssh2 worker runs on spawn_blocking. Return the tunneled socket
+    // to blocking mode before handing it to the synchronous SSH library.
+    let tcp = tokio::runtime::Handle::current()
+        .block_on(async {
+            let stream = crate::transfer_proxy::connect(&config.host, config.port)
+                .await?
+                .into_std()?;
+            stream.set_nonblocking(false)?;
+            Ok::<_, std::io::Error>(stream)
+        })
+        .map_err(|e| {
+            AerorsyncError::transport(format!("tcp connect {}:{}: {e}", config.host, config.port))
+        })?;
     tcp.set_read_timeout(Some(Duration::from_millis(config.io_timeout_ms)))
         .map_err(|e| AerorsyncError::transport(format!("set read timeout: {e}")))?;
     tcp.set_write_timeout(Some(Duration::from_millis(config.io_timeout_ms)))

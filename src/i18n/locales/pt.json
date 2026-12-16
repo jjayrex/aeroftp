@@ -889,6 +889,8 @@
             "doubleClickDownload": "Baixar/Enviar",
             "doubleClickDesc": "O que acontece quando você clica duas vezes em um arquivo",
             "softwareUpdates": "Atualizações de Software",
+            "transferProxy": "Proxy de transferências",
+            "transferProxyDesc": "Aplica-se à aplicação e à CLI. Use um proxy de confiança e volte a ligar-se depois de guardar.",
             "connectionSettings": "Configurações de Conexão",
             "connectionTimeout": "Tempo de Espera da Conexão",
             "connectionTimeoutDesc": "Tempo antes da tentativa de conexão expirar",

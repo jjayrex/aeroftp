@@ -855,6 +855,7 @@ pub mod profile_auth;
 pub mod profile_loader;
 mod rsync_output;
 pub mod storage_dedup;
+pub mod transfer_proxy;
 pub mod used_scan;
 mod user_crypto;
 pub mod user_partitions;
@@ -4045,14 +4046,22 @@ fn copy_to_clipboard_blocking(text: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn resolve_hostname(hostname: String, port: u16) -> Result<String, String> {
+async fn resolve_hostname(hostname: String, port: u16) -> Result<Option<String>, String> {
+    // This lookup is only for the activity log. A proxied destination
+    // must not leak to the local resolver before the real connection.
+    if transfer_proxy::current()
+        .map_err(|e| e.to_string())?
+        .is_some()
+    {
+        return Ok(None);
+    }
     let addr = format!("{}:{}", hostname, port);
     let mut addrs = tokio::net::lookup_host(&addr)
         .await
         .map_err(|e| format!("DNS resolution failed: {}", e))?;
     addrs
         .next()
-        .map(|a| a.ip().to_string())
+        .map(|a| Some(a.ip().to_string()))
         .ok_or_else(|| "No addresses found".to_string())
 }
 
@@ -34959,6 +34968,9 @@ pub fn run() {
             store_credential,
             save_launch_url_profile_atomic,
             store_oauth_app,
+            transfer_proxy::get_transfer_proxy,
+            transfer_proxy::save_transfer_proxy,
+            transfer_proxy::test_transfer_proxy,
             store_overlay_metadata,
             get_credential,
             delete_credential,

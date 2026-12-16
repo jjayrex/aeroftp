@@ -2294,6 +2294,11 @@ fn classic_binary_fallback(
     rsync_config: crate::rsync_over_ssh::RsyncConfig,
     handle: SharedSshHandle,
 ) -> Option<Box<dyn crate::delta_transport::DeltaTransport>> {
+    // External ssh cannot inherit the in-process tunnel. Let this transfer
+    // use the connected SFTP provider when native delta is unavailable.
+    if !matches!(crate::transfer_proxy::current(), Ok(None)) {
+        return None;
+    }
     if !classic_binary_allowed(&rsync_config) {
         tracing::debug!(
             "providers::sftp: session key is pinned in memory; no rsync binary transport \
@@ -2689,11 +2694,11 @@ pub(crate) async fn ssh_login_pinned(
     let ssh_config = sftp_ssh_client_config(config.timeout_secs, preferred);
 
     // Connect to SSH server
-    let addr = format!("{}:{}", config.host, config.port);
     let host_key_refusal = Arc::new(std::sync::OnceLock::new());
-    let mut handle = client::connect(
+    let mut handle = crate::ssh_client_config::connect(
         Arc::new(ssh_config),
-        &addr,
+        &config.host,
+        config.port,
         SshHandler::with_trust_and_slot(
             &config.host,
             config.port,

@@ -16,6 +16,38 @@ use thiserror::Error;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tracing::{debug, info, warn};
 
+/// The physical peer of a tunnel is the proxy. Use the original destination
+/// for passive sockets, except when the profile explicitly trusts PASV's IP.
+/// Capture the route once so a settings change cannot split a control/data pair.
+pub(crate) fn passive_data<T: suppaftp::tokio::TokioTlsStream + Send>(
+    mut stream: suppaftp::tokio::ImplAsyncFtpStream<T>,
+    proxy: Option<std::sync::Arc<crate::transfer_proxy::Proxy>>,
+    host: &str,
+    trust_pasv: bool,
+) -> suppaftp::tokio::ImplAsyncFtpStream<T> {
+    stream.set_passive_nat_workaround(!trust_pasv);
+    let Some(proxy) = proxy else { return stream };
+    let host = host.to_owned();
+    let ipv6 = host.contains(':');
+    if ipv6 {
+        stream.set_mode(suppaftp::Mode::ExtendedPassive);
+    }
+    stream.passive_stream_builder(move |addr| {
+        let proxy = proxy.clone();
+        let target = if trust_pasv && !ipv6 {
+            addr.ip().to_string()
+        } else {
+            host.clone()
+        };
+        Box::pin(async move {
+            proxy
+                .connect(&target, addr.port())
+                .await
+                .map_err(FtpError::ConnectionError)
+        })
+    })
+}
+
 #[allow(dead_code)]
 #[derive(Debug, Error)]
 pub enum FtpManagerError {
@@ -228,18 +260,27 @@ impl FtpManager {
             format!("{}:21", server)
         };
 
-        // Connect with timeout
-        let stream = tokio::time::timeout(
-            self.timeouts.connect_timeout,
-            AsyncFtpStream::connect(&server_addr),
-        )
+        let proxy = crate::transfer_proxy::current()?;
+        let (host, port) = server_addr
+            .rsplit_once(':')
+            .and_then(|(h, p)| p.parse::<u16>().ok().map(|p| (h, p)))
+            .ok_or_else(|| FtpManagerError::ConnectionError("Invalid FTP address".into()))?;
+        let stream = tokio::time::timeout(self.timeouts.connect_timeout, async {
+            match &proxy {
+                Some(proxy) => {
+                    let socket = proxy
+                        .connect(host, port)
+                        .await
+                        .map_err(|e| FtpManagerError::ConnectionError(e.to_string()))?;
+                    AsyncFtpStream::connect_with_stream(socket).await
+                }
+                None => AsyncFtpStream::connect(&server_addr).await,
+            }
+            .map_err(|e| FtpManagerError::ConnectionError(Self::safe_ftp_error(&e)))
+        })
         .await
-        .context("Connection timeout")?
-        .map_err(|e| FtpManagerError::ConnectionError(Self::safe_ftp_error(&e)))?;
-        let mut stream = stream;
-        // Data connections go to the control peer unless the profile trusts
-        // the PASV address (#1506 Requested 188).
-        stream.set_passive_nat_workaround(!self.trust_pasv_address);
+        .context("Connection timeout")??;
+        let stream = passive_data(stream, proxy, host, self.trust_pasv_address);
 
         self.stream = Some(stream);
         // A new control connection owes nothing.

@@ -307,7 +307,7 @@ fn sign_in_limit() -> std::time::Duration {
 
 /// The client of one sign-in step, bounded by [`sign_in_limit`].
 fn sign_in_client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
+    crate::transfer_proxy::http_builder()
         .user_agent(crate::providers::AEROFTP_USER_AGENT)
         .connect_timeout(sign_in_limit())
         .timeout(sign_in_limit())

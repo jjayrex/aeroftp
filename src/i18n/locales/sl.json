@@ -889,6 +889,8 @@
             "doubleClickDownload": "Prenesi/Naloži",
             "doubleClickDesc": "Kaj se zgodi, ko dvakrat klikneš na datoteko",
             "softwareUpdates": "Posodobitve programske opreme",
+            "transferProxy": "Posredniški strežnik za prenose",
+            "transferProxyDesc": "Velja za aplikacijo in CLI. Uporabite zaupanja vreden posredniški strežnik in se po shranjevanju znova povežite.",
             "connectionSettings": "Nastavitve povezave",
             "connectionTimeout": "Časovna omejitev povezave",
             "connectionTimeoutDesc": "Čas pred iztekom poskusa povezave",

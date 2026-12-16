@@ -3085,6 +3085,23 @@ impl CredentialStore {
     /// Delete a credential
     pub fn delete(&self, account: &str) -> Result<(), CredentialError> {
         Self::reject_reserved_account(account)?;
+        self.delete_internal(account)
+    }
+
+    /// Direct URL commands normally have no need to unlock a vault.
+    /// Only check for the presence of the proxy record before prompting.
+    pub(crate) fn has_transfer_proxy() -> Result<bool, CredentialError> {
+        let path = crate::portable::credential_store_dir()
+            .ok_or(CredentialError::VaultNotInitialized)?
+            .join(VAULT_FILENAME);
+        match Self::read_vault(&path) {
+            Ok(vault) => Ok(vault.entries.contains_key(crate::transfer_proxy::ACCOUNT)),
+            Err(CredentialError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    pub(crate) fn delete_internal(&self, account: &str) -> Result<(), CredentialError> {
         let guard = VaultWriteGuard::acquire(Self::lock_dir(&self.vault_path)?)?;
         let _cache = self.authorized_cache()?;
         let mut vault = Self::read_vault(&self.vault_path)?;

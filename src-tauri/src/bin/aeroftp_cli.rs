@@ -178,6 +178,26 @@ struct Cli {
     )]
     json_fields: Option<String>,
 
+    /// Transfer proxy for this invocation (socks5://host:port or http://host:port).
+    /// Overrides the proxy saved in Settings. Do not include credentials.
+    #[arg(
+        long,
+        global = true,
+        env = "AEROFTP_PROXY",
+        hide_env_values = true,
+        help_heading = "Connection options"
+    )]
+    proxy: Option<String>,
+
+    /// Proxy username. Prompts for the proxy password on the terminal.
+    #[arg(
+        long,
+        global = true,
+        requires = "proxy",
+        help_heading = "Connection options"
+    )]
+    proxy_user: Option<String>,
+
     /// Read password from stdin (pipe: echo "pass" | aeroftp ...)
     #[arg(
         long,
@@ -7411,6 +7431,8 @@ fn first_command_index(args: &[String]) -> Option<usize> {
                 | "--json-fields"
                 | "--key"
                 | "--key-passphrase"
+                | "--proxy"
+                | "--proxy-user"
                 | "--bucket"
                 | "--region"
                 | "--container"
@@ -34110,6 +34132,19 @@ async fn connect_with_base_path_from(
     // R10 finding 6).
     refuse_url_beside_profile(url, cli, format)?;
 
+    if profile_override.is_none()
+        && url.contains("://")
+        && !url.starts_with("file://")
+        && ftp_client_gui_lib::transfer_proxy::needs_unlock().map_err(|e| {
+            print_error(format, &e.to_string(), 5);
+            5
+        })?
+    {
+        open_vault(cli).map_err(|e| {
+            print_error(format, &e, 6);
+            6
+        })?;
+    }
     let verified_vault = match verified {
         Some(_) => Some(open_vault(cli).map_err(|e| {
             print_error(format, &e, 5);
@@ -43141,7 +43176,7 @@ async fn cmd_link(
 /// redirects and use a short timeout so CI does not hang on a misconfigured
 /// provider.
 async fn probe_share_link(url: &str) -> Result<u16, String> {
-    let client = reqwest::Client::builder()
+    let client = ftp_client_gui_lib::transfer_proxy::http_builder()
         .redirect(reqwest::redirect::Policy::limited(5))
         .timeout(std::time::Duration::from_secs(15))
         .build()
@@ -83815,6 +83850,23 @@ async fn main() {
     }
 
     let format = cli.output_format();
+    if let Some(address) = cli.proxy.as_deref() {
+        if let Err(error) = ftp_client_gui_lib::transfer_proxy::set_cli_proxy(
+            address,
+            cli.proxy_user.as_deref(),
+            || {
+                if cli.machine || !std::io::stdin().is_terminal() {
+                    return Err(std::io::Error::other(
+                        "Use a vault-saved proxy for noninteractive authentication.",
+                    ));
+                }
+                rpassword::prompt_password("Proxy password: ")
+            },
+        ) {
+            print_error(format, &error.to_string(), 5);
+            std::process::exit(5);
+        }
+    }
     if let Err(error) = normalize_profile_positionals(&mut cli, &matches) {
         print_error(format, &error.message(), 2);
         std::process::exit(2);
@@ -91232,6 +91284,8 @@ mod tests {
             json_fields: None,
             machine: false,
             no_banner: false,
+            proxy: None,
+            proxy_user: None,
             password_stdin: false,
             key: None,
             key_passphrase: None,

@@ -889,6 +889,8 @@
             "doubleClickDownload": "Descarregar/Pujar",
             "doubleClickDesc": "Què succeeix quan fa doble clic a un fitxer",
             "softwareUpdates": "Actualitzacions de Software",
+            "transferProxy": "Servidor intermediari de transferències",
+            "transferProxyDesc": "S’aplica a l’aplicació i a la CLI. Feu servir un servidor de confiança i torneu a connectar-vos després de desar.",
             "connectionSettings": "Configuració de Connexió",
             "connectionTimeout": "Temps d'espera de Connexió",
             "connectionTimeoutDesc": "Temps abans que l'intent de connexió s'aturi",

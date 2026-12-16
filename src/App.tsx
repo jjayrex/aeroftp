@@ -8787,12 +8787,12 @@ const App: React.FC = () => {
     // The lookup only feeds this row: it may hold the connect at most
     // DNS_LOG_TIMEOUT_MS, before the connect's own hard timeout is armed.
     const outcome = await settleDnsLookup(
-      invoke<string>('resolve_hostname', { hostname, port }),
+      invoke<string | null>('resolve_hostname', { hostname, port }),
       () => !!attemptToken && attemptCancelled(attemptToken),
     );
     if (outcome.kind === 'resolved') {
       resolvedIp = outcome.ip;
-      humanLog.updateEntry(dnsLogId, { status: 'success', message: t('activity.dns_resolved', { hostname, ip: resolvedIp }) });
+      humanLog.updateEntry(dnsLogId, { status: 'success', message: t('activity.dns_resolved', { hostname, ip: resolvedIp ?? t('settings.transferProxy') }) });
     } else if (outcome.kind === 'stopped') {
       humanLog.updateEntry(dnsLogId, { status: 'cancelled' });
     } else {

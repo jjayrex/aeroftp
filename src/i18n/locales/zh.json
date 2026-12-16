@@ -889,6 +889,8 @@
             "doubleClickDownload": "下载/上传",
             "doubleClickDesc": "双击文件时发生的操作",
             "softwareUpdates": "软件更新",
+            "transferProxy": "传输代理",
+            "transferProxyDesc": "应用和 CLI 共用此设置。请使用可信的代理，保存后重新连接。",
             "connectionSettings": "连接设置",
             "connectionTimeout": "连接超时",
             "connectionTimeoutDesc": "连接尝试超时前的时间",

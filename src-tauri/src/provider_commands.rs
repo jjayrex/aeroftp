@@ -10763,7 +10763,7 @@ async fn pcloud_exchange_code(
         ]
     };
 
-    let http = reqwest::Client::new();
+    let http = crate::transfer_proxy::http_client();
     let mut last_error = String::new();
 
     for endpoint in &endpoints {

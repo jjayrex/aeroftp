@@ -243,7 +243,7 @@ pub struct TwakePendingSignIn {
 
 /// The client of the Twake sign-in: 30 s to connect, 60 s for the whole reply.
 fn auth_http_client() -> reqwest::Client {
-    reqwest::Client::builder()
+    crate::transfer_proxy::http_builder()
         .user_agent(AEROFTP_USER_AGENT)
         .connect_timeout(crate::providers::http_limits::limit(Duration::from_secs(
             30,
@@ -251,7 +251,7 @@ fn auth_http_client() -> reqwest::Client {
         .timeout(Duration::from_secs(60))
         .redirect(reqwest::redirect::Policy::none())
         .build()
-        .unwrap_or_default()
+        .unwrap_or_else(|_| crate::transfer_proxy::http_client())
 }
 
 fn random_urlsafe(bytes: usize) -> String {
@@ -661,7 +661,7 @@ impl TwakeProvider {
     pub fn new(config: TwakeConfig) -> Self {
         // Bearer is stripped by reqwest on a cross-origin redirect; keep every
         // redirect on the instance anyway, like the other self-hosted backends.
-        let client = reqwest::Client::builder()
+        let client = crate::transfer_proxy::http_builder()
             .user_agent(AEROFTP_USER_AGENT)
             .connect_timeout(crate::providers::http_limits::limit(Duration::from_secs(
                 30,
@@ -671,7 +671,7 @@ impl TwakeProvider {
             ))
             .redirect(super::redirect_policy::same_origin_redirect_policy())
             .build()
-            .unwrap_or_default();
+            .unwrap_or_else(|_| crate::transfer_proxy::http_client());
         Self {
             config,
             client,

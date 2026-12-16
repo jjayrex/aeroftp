@@ -205,18 +205,18 @@ impl ProtonApi {
     /// A client for another base URL. Production code uses [`Self::new`];
     /// this exists for the local test doubles.
     pub fn with_base_url(base_url: String, app_version: String) -> Self {
-        let http = reqwest::Client::builder()
+        let http = crate::transfer_proxy::http_builder()
             .user_agent(crate::providers::AEROFTP_USER_AGENT)
             .connect_timeout(REQUEST_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
             .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
-        let storage_http = reqwest::Client::builder()
+            .unwrap_or_else(|_| crate::transfer_proxy::http_client());
+        let storage_http = crate::transfer_proxy::http_builder()
             .user_agent(crate::providers::AEROFTP_USER_AGENT)
             .connect_timeout(REQUEST_TIMEOUT)
             .timeout(STORAGE_TIMEOUT)
             .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
+            .unwrap_or_else(|_| crate::transfer_proxy::http_client());
         Self {
             http,
             storage_http,

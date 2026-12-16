@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use russh::client::{self, AuthResult, Config, Handle, Handler, Msg};
+use russh::client::{AuthResult, Config, Handle, Handler, Msg};
 use russh::keys::{
     self, Algorithm, HashAlg, PrivateKeyWithHashAlg, PublicKey, PublicKeyOrCertificate,
 };
@@ -420,9 +420,10 @@ impl RusshSessionTransport {
 
         let handler = RusshHandler::new(config.host_key_policy.clone());
         let addr = format!("{}:{}", config.host, config.port);
-        let mut handle = client::connect(russh_config, &addr, handler)
-            .await
-            .map_err(|e| connect_error(&addr, e))?;
+        let mut handle =
+            crate::ssh_client_config::connect(russh_config, &config.host, config.port, handler)
+                .await
+                .map_err(|e| connect_error(&addr, e))?;
 
         // Auth precedence: password > agent > key-file. The paths are
         // exclusive on purpose: a profile that ships several credentials
@@ -1613,7 +1614,7 @@ mod tests {
             preferred: crate::ssh_client_config::preferred(),
             ..Default::default()
         });
-        let handle = client::connect(
+        let handle = russh::client::connect(
             config,
             format!("127.0.0.1:{port}"),
             SessionPinRecorder(slot.clone()),

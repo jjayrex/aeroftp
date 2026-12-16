@@ -52,6 +52,7 @@ const DEPENDENCY_CATEGORIES: &[(&str, &[&str])] = &[
             "http",
             "http-body",
             "http-body-util",
+            "httparse",
             "hyper",
             "hyper-util",
             "oauth2",
@@ -66,6 +67,7 @@ const DEPENDENCY_CATEGORIES: &[(&str, &[&str])] = &[
             "ssh2",
             "suppaftp",
             "tokio-rustls",
+            "tower",
             "url",
             "urlencoding",
             "webpki-roots",
@@ -290,6 +292,24 @@ fn main() {
     // without libmtp-dev stay green via NullMtpBackend (cfg mtp_libmtp unset).
     detect_and_link_libmtp();
     detect_and_link_libacl();
+
+    // On Linux distributions shipping both libraries, aws-lc-sys can detect
+    // the system AWS-LC but its -lcrypto resolves to OpenSSL first. Use the
+    // unambiguous distro alias for the TLS stack when it is available.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux")
+        && std::env::var_os("HOST") == std::env::var_os("TARGET")
+        && std::process::Command::new("pkg-config")
+            .args(["--libs-only-l", "libcrypto-awslc"])
+            .output()
+            .is_ok_and(|output| {
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout)
+                        .split_whitespace()
+                        .any(|lib| lib == "-lcrypto-awslc")
+            })
+    {
+        println!("cargo:rustc-link-arg=-lcrypto-awslc");
+    }
 
     // Generate the registered Tauri command list so `aeroftp-cli inventory` can
     // measure CLI/MCP parity against the GUI surface without a hand-maintained

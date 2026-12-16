@@ -516,7 +516,7 @@ struct FileHash {
 /// session URL check never saw.
 fn kdrive_http_client(follow_redirects: bool) -> reqwest::Client {
     let build = |follow: bool| {
-        let mut builder = reqwest::Client::builder()
+        let mut builder = crate::transfer_proxy::http_builder()
             .user_agent(crate::providers::AEROFTP_USER_AGENT)
             .connect_timeout(crate::providers::http_limits::limit(
                 std::time::Duration::from_secs(30),
@@ -531,17 +531,17 @@ fn kdrive_http_client(follow_redirects: bool) -> reqwest::Client {
     };
     build(follow_redirects).unwrap_or_else(|_| {
         build(follow_redirects).unwrap_or_else(|_| {
-            // `Client::new()` follows redirects. A chunk post must not, even
+            // The default HTTP client follows redirects. A chunk post must not, even
             // when the configured builder cannot be constructed.
-            let mut fallback = reqwest::Client::builder();
+            let mut fallback = crate::transfer_proxy::http_builder();
             if !follow_redirects {
                 fallback = fallback.redirect(reqwest::redirect::Policy::none());
             }
             fallback.build().unwrap_or_else(|_| {
                 if follow_redirects {
-                    reqwest::Client::new()
+                    crate::transfer_proxy::http_client()
                 } else {
-                    reqwest::Client::builder()
+                    crate::transfer_proxy::http_builder()
                         .redirect(reqwest::redirect::Policy::none())
                         .build()
                         .expect("kDrive chunk client refuses redirects")

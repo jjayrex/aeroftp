@@ -1989,7 +1989,7 @@ impl WebDavProvider {
     /// The HTTP client of a connection to `config`, checking certificates as
     /// `trust` says.
     fn http_client(config: &WebDavConfig, policy: ClientPolicy) -> Result<Client, ProviderError> {
-        let mut client_builder = Client::builder()
+        let mut client_builder = crate::transfer_proxy::http_builder()
             .user_agent(crate::providers::AEROFTP_WEBDAV_USER_AGENT)
             .danger_accept_invalid_certs(policy.accept_invalid_certs)
             .connect_timeout(crate::providers::http_limits::limit(
@@ -2015,6 +2015,9 @@ impl WebDavProvider {
         // request costs nothing and removes the stale-reuse failure class.
         if super::mega_df::is_megacmd_webdav_provider_id(config.provider_id.as_deref()) {
             client_builder = client_builder.pool_max_idle_per_host(0);
+            if names_a_loopback_ip(&config.url) {
+                client_builder = client_builder.no_proxy();
+            }
         }
         if policy.filen_bridge {
             client_builder = client_builder.no_proxy().redirect(bridge_redirect_policy());

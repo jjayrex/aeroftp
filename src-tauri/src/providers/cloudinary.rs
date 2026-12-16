@@ -303,7 +303,7 @@ impl CloudinaryProvider {
     /// Nothing is sent until the first request.
     pub fn new(config: CloudinaryConfig) -> Self {
         let current_path = normalize_path(config.initial_path.as_deref().unwrap_or(""));
-        let client = reqwest::Client::builder()
+        let client = crate::transfer_proxy::http_builder()
             .user_agent(AEROFTP_USER_AGENT)
             .connect_timeout(crate::providers::http_limits::limit(
                 std::time::Duration::from_secs(30),
@@ -312,7 +312,7 @@ impl CloudinaryProvider {
                 crate::providers::http_limits::READ_TIMEOUT,
             ))
             .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
+            .unwrap_or_else(|_| crate::transfer_proxy::http_client());
 
         Self {
             config,

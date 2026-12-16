@@ -31,6 +31,7 @@ function declaration(source: string, name: string) {
 
 async function execute(source: string, names: string[], context: Record<string, unknown>) {
     if (source === connection && source.includes('const readProfilesForSave =')) names = ['readProfilesForSave', 'persistProfilesForSave', ...names];
+    if (source === settingsSource && names.includes('handleSave')) names = ['showSaved', ...names];
     const { code } = await transformWithOxc(names.map(name => declaration(source, name)).join('\n'), 'profile-write.ts');
     return new Function(...Object.keys(context), `${code}\nreturn { ${names.join(', ')} };`)(...Object.values(context)) as Record<string, (...args: any[]) => Promise<unknown>>;
 }
@@ -49,6 +50,8 @@ function fixture(fail: 'read' | 'write' | 'none' = 'write') {
     const events: Array<{ type: string; detail?: any }> = [];
     class Event { constructor(public type: string, public init?: { detail: unknown }) {} get detail() { return this.init?.detail; } }
     const context: Record<string, any> = {
+        transferProxy: { valid: true, dirty: false, save: vi.fn(async () => {}) },
+        settingsChanged: true, settingsLoadRevision: { current: 0 },
         protocol: 'ftp', editingProfileId: 'old', editingProfile: original, connectionName: 'Edited', saveConnection: true,
         connectionParams: { server: 'example.test', username: 'user', password: 'fixture', options: {} },
         quickConnectDirs: { remoteDir: '/remote', localDir: '/local' }, selectedProvider: undefined, selectedProviderId: undefined,
@@ -228,6 +231,31 @@ describe('saved profile write rejection in production handlers', () => {
         expect(f.events.filter(e => e.type === 'aeroftp-settings-changed')).toEqual([]);
         expect(f.context.updateAppSettings).not.toHaveBeenCalled();
         expect(f.store).not.toHaveBeenCalled();
+    });
+
+    it('a proxy-only edit writes just the proxy and shows confirmation', async () => {
+        const f = settingsSaveFixture(false, false, false);
+        f.context.transferProxy.dirty = true;
+        f.context.settingsChanged = false;
+        const fn = await execute(settingsSource, ['handleSave'], f.context);
+        await fn.handleSave();
+        expect(f.context.transferProxy.save).toHaveBeenCalledOnce();
+        expect(f.context.updateAppSettings).not.toHaveBeenCalled();
+        expect(f.context.invoke).not.toHaveBeenCalled();
+        expect(f.context.setSaveState).toHaveBeenLastCalledWith('saved');
+    });
+
+    it('a proxy save failure keeps the draft open and stops the remaining writes', async () => {
+        const f = settingsSaveFixture(false, false, false);
+        f.context.transferProxy.dirty = true;
+        f.context.transferProxy.save.mockRejectedValueOnce(new Error('locked'));
+        const fn = await execute(settingsSource, ['handleSave'], f.context);
+        await fn.handleSave();
+        expect(f.context.transferProxy.save).toHaveBeenCalledOnce();
+        expect(f.context.updateAppSettings).not.toHaveBeenCalled();
+        expect(f.context.setSaveState).toHaveBeenLastCalledWith('idle');
+        expect(f.context.setTimeout).not.toHaveBeenCalled();
+        expect(f.events.some(e => e.detail?.type === 'error')).toBe(true);
     });
 
     it('portable Settings save never changes the installed app autostart', async () => {

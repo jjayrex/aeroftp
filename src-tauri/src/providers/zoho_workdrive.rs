@@ -1236,7 +1236,7 @@ impl ZohoWorkdriveProvider {
         // Build HTTP client with default Accept header required by Zoho JSON:API
         let mut default_headers = reqwest::header::HeaderMap::new();
         default_headers.insert(ACCEPT, HeaderValue::from_static("application/vnd.api+json"));
-        let client = reqwest::Client::builder()
+        let client = crate::transfer_proxy::http_builder()
             .user_agent(crate::providers::AEROFTP_USER_AGENT)
             .default_headers(default_headers)
             .connect_timeout(crate::providers::http_limits::limit(
@@ -1246,7 +1246,7 @@ impl ZohoWorkdriveProvider {
                 crate::providers::http_limits::READ_TIMEOUT,
             ))
             .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
+            .unwrap_or_else(|_| crate::transfer_proxy::http_client());
 
         Self {
             config,

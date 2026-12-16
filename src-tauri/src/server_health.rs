@@ -11,7 +11,6 @@ use serde::Serialize;
 use std::error::Error as StdError;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
-use tokio::net::TcpStream;
 
 /// Individual check result
 #[derive(Serialize, Clone, Debug)]
@@ -193,6 +192,14 @@ fn default_port(protocol: &str) -> u16 {
 
 /// Perform DNS resolution with timing
 async fn check_dns(host: &str, port: u16) -> CheckDetail {
+    if !matches!(crate::transfer_proxy::current(), Ok(None)) {
+        return CheckDetail {
+            name: "dns_resolution".into(),
+            status: "skip".into(),
+            latency_ms: None,
+            details: Some("DNS handled by transfer proxy".into()),
+        };
+    }
     let start = Instant::now();
     let addr_str = format!("{}:{}", host, port);
 
@@ -244,10 +251,14 @@ async fn check_dns(host: &str, port: u16) -> CheckDetail {
 
 /// Perform TCP connect with timing
 async fn check_tcp(host: &str, port: u16) -> CheckDetail {
-    let addr_str = format!("{}:{}", host, port);
     let start = Instant::now();
 
-    match tokio::time::timeout(Duration::from_secs(10), TcpStream::connect(&addr_str)).await {
+    match tokio::time::timeout(
+        Duration::from_secs(10),
+        crate::transfer_proxy::connect(host, port),
+    )
+    .await
+    {
         Ok(Ok(_stream)) => {
             let elapsed = start.elapsed();
             CheckDetail {
@@ -297,7 +308,7 @@ async fn check_tls(host: &str, port: u16) -> CheckDetail {
     let url = format!("https://{}:{}/", host, port);
     let start = Instant::now();
 
-    let client = match reqwest::Client::builder()
+    let client = match crate::transfer_proxy::http_builder()
         .timeout(Duration::from_secs(5))
         .build()
     {
@@ -371,7 +382,7 @@ fn is_reachable_status(status: reqwest::StatusCode) -> bool {
 async fn check_http(url: &str) -> CheckDetail {
     let start = Instant::now();
 
-    let client = match reqwest::Client::builder()
+    let client = match crate::transfer_proxy::http_builder()
         .timeout(Duration::from_secs(8))
         .redirect(reqwest::redirect::Policy::limited(3))
         .build()
@@ -536,7 +547,7 @@ async fn run_health_check(req: &HealthCheckRequest) -> HealthCheckResult {
 
     // 1. DNS Resolution
     let dns = check_dns(&effective_host, effective_port).await;
-    let dns_ok = dns.status == "pass";
+    let dns_ok = dns.status != "fail";
     checks.push(dns);
 
     if !dns_ok {

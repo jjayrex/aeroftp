@@ -207,7 +207,7 @@ impl<'c> oauth2::AsyncHttpClient<'c> for OAuth2HttpClient {
     fn call(&'c self, request: oauth2::HttpRequest) -> Self::Future {
         Box::pin(async move {
             let limit = super::http_limits::limit(super::http_limits::SIGN_IN_TIMEOUT);
-            let client = reqwest::Client::builder()
+            let client = crate::transfer_proxy::http_builder()
                 .user_agent(crate::providers::AEROFTP_USER_AGENT)
                 .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(limit)

@@ -889,6 +889,8 @@
             "doubleClickDownload": "Letöltés/Feltöltés",
             "doubleClickDesc": "Mi történik, amikor dupla kattintanak egy fájlra",
             "softwareUpdates": "Szoftver frissítések",
+            "transferProxy": "Átviteli proxy",
+            "transferProxyDesc": "Az alkalmazásra és a parancssorra is érvényes. Használjon megbízható proxyt, és mentés után csatlakozzon újra.",
             "connectionSettings": "Kapcsolati beállítások",
             "connectionTimeout": "Kapcsolati időkorlát",
             "connectionTimeoutDesc": "Idő, amely után a csatlakozási kísérlet lejár",

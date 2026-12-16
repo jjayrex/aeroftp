@@ -889,6 +889,8 @@
             "doubleClickDownload": "Pakua/Pakia",
             "doubleClickDesc": "Kinachotokea unapobofya faili mara mbili",
             "softwareUpdates": "Sasisho la Programu",
+            "transferProxy": "Proksi ya uhamishaji",
+            "transferProxyDesc": "Inatumika kwenye programu na CLI. Tumia proksi inayoaminika na uunganishe tena baada ya kuhifadhi.",
             "connectionSettings": "Mipangilio ya Muunganisho",
             "connectionTimeout": "Muda wa Kuisha wa Muunganisho",
             "connectionTimeoutDesc": "Muda kabla jaribio la muunganisho halijakatizwa",

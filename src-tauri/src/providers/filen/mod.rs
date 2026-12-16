@@ -480,7 +480,7 @@ impl FilenProvider {
     /// Build the provider and its HTTP client, with the limits of [`crate::providers::http_limits`].
     /// Nothing is sent until the first request.
     pub fn new(config: FilenConfig) -> Self {
-        let client = reqwest::Client::builder()
+        let client = crate::transfer_proxy::http_builder()
             .user_agent(crate::providers::AEROFTP_USER_AGENT)
             .connect_timeout(crate::providers::http_limits::limit(
                 std::time::Duration::from_secs(30),
@@ -489,7 +489,7 @@ impl FilenProvider {
                 crate::providers::http_limits::READ_TIMEOUT,
             ))
             .build()
-            .unwrap_or_else(|_| reqwest::Client::new());
+            .unwrap_or_else(|_| crate::transfer_proxy::http_client());
         Self {
             config: Arc::new(config),
             client,

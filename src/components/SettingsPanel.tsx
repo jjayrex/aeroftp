@@ -36,6 +36,7 @@ import { normalizeGuiPresentation, DEFAULT_GUI_PRESENTATION, type GuiPresentatio
 import { TotpSetup } from './TotpSetup';
 import { PasswordStrengthBar } from './vault/PasswordStrengthBar';
 import { PasswordMatchHint } from './common/PasswordMatchHint';
+import { TransferProxySettings, useTransferProxy } from './settings/TransferProxySettings';
 import { SettingsAeroCloudTab } from './settings/SettingsAeroCloudTab';
 import { FileAssociationsPanel } from './settings/FileAssociationsPanel';
 import { Checkbox } from './ui/Checkbox';
@@ -500,7 +501,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ isOpen, onClose, o
             });
     }, [isOpen, nativeRsyncCompiled]);
 
-    const [hasChanges, setHasChanges] = useState(false);
+    const transferProxy = useTransferProxy(isOpen);
+    const [settingsChanged, setHasChanges] = useState(false);
+    const hasChanges = settingsChanged || transferProxy.dirty;
     const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
 
     // Master Password state
@@ -899,8 +902,16 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ isOpen, onClose, o
         setTimeout(() => setSaveState('idle'), 1800);
     };
 
+    const showSaved = (stillEdited: boolean) => {
+        setSaveState('saved');
+        setTimeout(() => {
+            setSaveState('idle');
+            if (!stillEdited) onClose();
+        }, 600);
+    };
+
     const handleSave = async () => {
-        if (saveState === 'saving') return; // prevent double-click
+        if (saveState === 'saving' || !transferProxy.valid) return;
         setSaveState('saving');
         const base = settingsBase.current;
         const captured = { ...settings, guiPresentation: normalizeGuiPresentation(settings.guiPresentation), fontSize: clampAppFontSize(settings.fontSize),
@@ -912,10 +923,18 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ isOpen, onClose, o
         const autostartTouchedAtCapture = autostartTouched.current;
         try {
             const scope = await bindSettingsScope(new ConnectScope(() => { if (!panelOpen.current) throw new GuiError('lease_interrupted'); }));
+            // A proxy-only edit does not need to rewrite preferences or OAuth credentials.
+            if (transferProxy.dirty && !settingsChanged) {
+                const revision = settingsLoadRevision.current;
+                await scope.step(transferProxy.save);
+                showSaved(revision !== settingsLoadRevision.current);
+                return;
+            }
             // A partition that cannot be read refuses the save. The list itself is
             // not written back: General settings do not change it, and a write
             // would fail on, or invalidate, another window's save.
             await readSavedServerProfilesForWrite();
+            if (transferProxy.dirty) await scope.step(transferProxy.save);
             const committed = await updateAppSettings(existing => mergeAppSettingsDraft(base, captured,
                 { ...base, ...(existing || {}) }) as unknown as Record<string, unknown>, scope, true) as unknown as AppSettings;
             settingsBase.current = committed;
@@ -1024,12 +1043,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ isOpen, onClose, o
                 }));
                 setSaveState('idle');
             } else {
-                setSaveState('saved');
-                // Brief "saved" feedback then close
-                setTimeout(() => {
-                    setSaveState('idle');
-                    if (!stillEdited) onClose();
-                }, 600);
+                showSaved(stillEdited);
             }
         } catch (e) {
             logger.warn('Settings save failed:', e);
@@ -1514,6 +1528,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ isOpen, onClose, o
                             {activeTab === 'connection' && (
                                 <div className="space-y-6">
                                     <h3 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">{t('settings.connectionSettings')}</h3>
+                                    <TransferProxySettings model={transferProxy} saving={saveState !== 'idle'} />
 
                                     <div className="space-y-4">
                                         <div>
@@ -4176,7 +4191,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ isOpen, onClose, o
                         <button onClick={onClose} className="px-4 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors">
                             {t('common.cancel')}
                         </button>
-                        <button onClick={handleSave} disabled={(!hasChanges && saveState === 'idle') || saveState === 'saving'} className={`px-4 py-2 text-sm rounded-lg transition-all duration-300 flex items-center gap-2 min-w-[140px] justify-center ${saveState === 'saving' ? 'bg-blue-500 text-white' : saveState === 'saved' ? 'bg-emerald-500 text-white' : hasChanges ? 'bg-blue-500 hover:bg-blue-600 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-500 cursor-not-allowed'}`}>
+                        <button onClick={handleSave} disabled={!transferProxy.valid || (!hasChanges && saveState === 'idle') || saveState === 'saving'} className={`px-4 py-2 text-sm rounded-lg transition-all duration-300 flex items-center gap-2 min-w-[140px] justify-center ${saveState === 'saving' ? 'bg-blue-500 text-white' : saveState === 'saved' ? 'bg-emerald-500 text-white' : hasChanges ? 'bg-blue-500 hover:bg-blue-600 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-500 cursor-not-allowed'}`}>
                             {saveState === 'saving' ? (
                                 <>
                                     <svg className="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">

@@ -889,6 +889,8 @@
             "doubleClickDownload": "Downloaden/Uploaden",
             "doubleClickDesc": "Wat gebeurt er wanneer u dubbelt op een bestand klikt",
             "softwareUpdates": "Software-updates",
+            "transferProxy": "Proxy voor overdrachten",
+            "transferProxyDesc": "Geldt voor de app en de CLI. Gebruik een vertrouwde proxy en maak na het opslaan opnieuw verbinding.",
             "connectionSettings": "Verbindingsinstellingen",
             "connectionTimeout": "Verbindings-time-out",
             "connectionTimeoutDesc": "Tijd voordat een verbindingspoging een time-out krijgt",

@@ -91,7 +91,7 @@ pub struct QuotaInfo {
 /// `X-TeraCLOUD-API-KEY` / `X-InfiniCLOUD-API-KEY`, which reqwest does not strip
 /// on a cross-origin redirect, so redirects stay on the server addressed.
 fn api_client() -> Result<Client, String> {
-    Client::builder()
+    crate::transfer_proxy::http_builder()
         .user_agent(crate::providers::AEROFTP_USER_AGENT)
         .redirect(crate::providers::redirect_policy::same_origin_redirect_policy())
         .build()

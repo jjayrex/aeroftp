@@ -8,7 +8,7 @@
 // Copyright (c) 2024-2026 axpnet: AI-assisted (see AI-TRANSPARENCY.md)
 
 use russh::client::AuthResult;
-use russh::client::{self, Config, Handle, Handler, Msg};
+use russh::client::{Config, Handle, Handler, Msg};
 use russh::keys::{self, known_hosts, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use russh::{Channel, ChannelId, ChannelMsg};
 use std::collections::HashMap;
@@ -144,10 +144,14 @@ pub async fn ssh_shell_open(
         ..Default::default()
     };
 
-    let addr = format!("{}:{}", host, port);
-    let mut handle = client::connect(Arc::new(config), &addr, ShellSshHandler::new(&host, port))
-        .await
-        .map_err(|e| format!("SSH connect failed: {}", e))?;
+    let mut handle = crate::ssh_client_config::connect(
+        Arc::new(config),
+        &host,
+        port,
+        ShellSshHandler::new(&host, port),
+    )
+    .await
+    .map_err(|e| format!("SSH connect failed: {}", e))?;
 
     // Authenticate. `none` first, as the SFTP provider does: an account the
     // server lets in with no credential (OpenWrt's root with no password

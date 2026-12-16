@@ -133,7 +133,7 @@ impl GitHubHttpClient {
     /// Create a new client with the given personal access token.
     /// QA-GH-004: Returns Result instead of panicking on TLS init failure.
     pub fn new(token: SecretString) -> Result<Self, GitHubError> {
-        let client = Client::builder()
+        let client = crate::transfer_proxy::http_builder()
             .connect_timeout(crate::providers::http_limits::limit(
                 std::time::Duration::from_secs(30),
             ))

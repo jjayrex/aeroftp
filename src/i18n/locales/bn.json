@@ -889,6 +889,8 @@
             "doubleClickDownload": "ডাউনলোড/আপলোড",
             "doubleClickDesc": "যখন আপনি একটি ফাইলে ডাবল-ক্লিক করেন তখন কী ঘটে",
             "softwareUpdates": "সফটওয়্যার আপডেট",
+            "transferProxy": "ট্রান্সফার প্রক্সি",
+            "transferProxyDesc": "অ্যাপ ও CLI উভয়ের জন্য প্রযোজ্য। বিশ্বস্ত প্রক্সি ব্যবহার করুন এবং সংরক্ষণের পর আবার সংযোগ করুন।",
             "connectionSettings": "সংযোগ সেটিংস",
             "connectionTimeout": "সংযোগের সময়সীমা",
             "connectionTimeoutDesc": "সংযোগ প্রচেষ্টার সময়সীমা শেষ হওয়ার আগে অপেক্ষার সময়",

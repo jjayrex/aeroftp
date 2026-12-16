@@ -1441,6 +1441,8 @@
             "doubleClickDownload": "Scarica/Carica",
             "doubleClickDesc": "Cosa succede quando fai doppio clic su un file",
             "softwareUpdates": "Aggiornamenti Software",
+            "transferProxy": "Proxy per i trasferimenti",
+            "transferProxyDesc": "Vale per l’app e la CLI. Usa un proxy affidabile e riconnettiti dopo il salvataggio.",
             "connectionSettings": "Impostazioni Connessione",
             "connectionTimeout": "Timeout Connessione",
             "connectionTimeoutDesc": "Tempo prima che il tentativo di connessione scada",

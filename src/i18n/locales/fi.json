@@ -889,6 +889,8 @@
             "doubleClickDownload": "Lataa/Lähetä",
             "doubleClickDesc": "Mitä tapahtuu kun kaksoisnapsautat tiedostoa",
             "softwareUpdates": "Ohjelmistopäivitykset",
+            "transferProxy": "Siirtojen välityspalvelin",
+            "transferProxyDesc": "Koskee sovellusta ja komentoriviä. Käytä luotettavaa välityspalvelinta ja muodosta yhteys uudelleen tallennuksen jälkeen.",
             "connectionSettings": "Yhteyden asetukset",
             "connectionTimeout": "Yhteyden aikakatkaisu",
             "connectionTimeoutDesc": "Aika ennen kuin yhteydenottoyritys aikakatkaistaan",

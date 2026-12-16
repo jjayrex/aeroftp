@@ -889,6 +889,8 @@
             "doubleClickDownload": "Laadi alla/Laadi üles",
             "doubleClickDesc": "Mis juhtub, kui kahe korda klikkida failil",
             "softwareUpdates": "Tarkvara uuendused",
+            "transferProxy": "Edastuste puhverserver",
+            "transferProxyDesc": "Kehtib rakenduses ja käsureal. Kasuta usaldusväärset puhverserverit ja ühendu pärast salvestamist uuesti.",
             "connectionSettings": "Ühenduse seaded",
             "connectionTimeout": "Ühenduse aegumine",
             "connectionTimeoutDesc": "Aeg enne ühenduse katse aega ületamist",

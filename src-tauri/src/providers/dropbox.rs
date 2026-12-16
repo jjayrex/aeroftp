@@ -486,7 +486,7 @@ impl DropboxProvider {
         Self {
             config,
             oauth_manager: OAuth2Manager::new(),
-            client: reqwest::Client::builder()
+            client: crate::transfer_proxy::http_builder()
                 .user_agent(crate::providers::AEROFTP_USER_AGENT)
                 .connect_timeout(crate::providers::http_limits::limit(
                     std::time::Duration::from_secs(30),
@@ -495,7 +495,7 @@ impl DropboxProvider {
                     crate::providers::http_limits::READ_TIMEOUT,
                 ))
                 .build()
-                .unwrap_or_default(),
+                .unwrap_or_else(|_| crate::transfer_proxy::http_client()),
             connected: false,
             current_path: "".to_string(), // Dropbox root is ""
             account_email: None,

@@ -3663,6 +3663,8 @@
             "confirmPasswordPlaceholder": "Re-enter password",
             "confirmRemovePassword": "Are you sure you want to remove master password protection? Your credentials will still be stored securely, but the app will no longer require a password to open.",
             "connection": "Connection",
+            "transferProxy": "Transfer proxy",
+            "transferProxyDesc": "Shared by the app and CLI. Use a trusted proxy and reconnect after saving.",
             "connectionSettings": "Connection Settings",
             "connectionTimeout": "Connection Timeout",
             "connectionTimeoutDesc": "Time before connection attempt times out",

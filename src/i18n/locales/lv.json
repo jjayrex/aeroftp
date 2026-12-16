@@ -889,6 +889,8 @@
             "doubleClickDownload": "Lejupielādēt datni",
             "doubleClickDesc": "Izvēlieties, kas notiek, dubultklikšķinot uz datnes",
             "softwareUpdates": "Programmatūras atjauninājumi",
+            "transferProxy": "Pārsūtīšanas starpniekserveris",
+            "transferProxyDesc": "Attiecas uz lietotni un CLI. Izmantojiet uzticamu starpniekserveri un pēc saglabāšanas izveidojiet savienojumu vēlreiz.",
             "connectionSettings": "Savienojuma iestatījumi",
             "connectionTimeout": "Savienojuma noilgums",
             "connectionTimeoutDesc": "Sekundes, pēc kurām savienojums un lejupielāde noildz (noklusējums: 30)",

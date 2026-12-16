@@ -889,6 +889,8 @@
             "doubleClickDownload": "Sækja/Hlaða upp",
             "doubleClickDesc": "Hvað gerist þegar þú smellir tvöfalt á skrá",
             "softwareUpdates": "Uppfærslur hugbúnaðar",
+            "transferProxy": "Milliþjónn fyrir flutninga",
+            "transferProxyDesc": "Gildir fyrir forritið og skipanalínuna. Notaðu traustan milliþjón og tengstu aftur eftir vistun.",
             "connectionSettings": "Tengingarstillingar",
             "connectionTimeout": "Tengingartímamörk",
             "connectionTimeoutDesc": "Tími áður en tenging rennur út",

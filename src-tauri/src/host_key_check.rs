@@ -6,7 +6,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2024-2026 axpnet: AI-assisted (see AI-TRANSPARENCY.md)
 
-use russh::client::{self, Config, Handler};
+use russh::client::{Config, Handler};
 use russh::keys::{self, known_hosts, HashAlg, PublicKey, PublicKeyOrCertificate};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -184,13 +184,11 @@ pub async fn sftp_check_host_key(host: String, port: u16) -> Result<HostKeyInfo,
         ..Default::default()
     };
 
-    let addr = format!("{}:{}", host, port);
-
     // Probe connection: may fail for unknown/changed keys (handler returns false)
     // or succeed for known keys (we drop the handle immediately)
     let probe = tokio::time::timeout(
         Duration::from_secs(10),
-        client::connect(Arc::new(config), &*addr, handler),
+        crate::ssh_client_config::connect(Arc::new(config), &host, port, handler),
     )
     .await;
 

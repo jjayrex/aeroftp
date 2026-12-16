@@ -889,6 +889,8 @@
             "doubleClickDownload": "डाउनलोड/अपलोड",
             "doubleClickDesc": "जब आप किसी फ़ाइल पर डबल-क्लिक करते हैं तो क्या होता है",
             "softwareUpdates": "सॉफ़्टवेयर अपडेट",
+            "transferProxy": "ट्रांसफ़र प्रॉक्सी",
+            "transferProxyDesc": "ऐप और CLI दोनों पर लागू है। भरोसेमंद प्रॉक्सी का इस्तेमाल करें और सहेजने के बाद फिर से कनेक्ट करें।",
             "connectionSettings": "कनेक्शन सेटिंग्स",
             "connectionTimeout": "कनेक्शन समय सीमा",
             "connectionTimeoutDesc": "कनेक्शन प्रयास की समय सीमा समाप्त होने से पहले का समय",

@@ -889,6 +889,8 @@
             "doubleClickDownload": "Преземи/Прикачи",
             "doubleClickDesc": "Што се случува кога двократно кликнете на датотека",
             "softwareUpdates": "Ажурирања на софтвер",
+            "transferProxy": "Прокси за преноси",
+            "transferProxyDesc": "Важи за апликацијата и CLI. Користете доверлив прокси и поврзете се повторно по зачувувањето.",
             "connectionSettings": "Поставки за поврзување",
             "connectionTimeout": "Тајмаут за поврзување",
             "connectionTimeoutDesc": "Време пред истекување на обид за поврзување",

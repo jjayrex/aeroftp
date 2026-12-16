@@ -1410,9 +1410,9 @@ impl S3Provider {
     /// STS host is always AWS (`sts::assume_role`), so its certificate is
     /// always checked: neither the local-endpoint trust nor "Verify
     /// certificate" turned off (meant for a self-signed MinIO, say) reaches
-    /// the role's credential exchange, and the system proxy is kept.
+    /// the role's credential exchange, and the transfer proxy policy is kept.
     fn sts_client() -> Result<Client, ProviderError> {
-        Client::builder()
+        crate::transfer_proxy::http_builder()
             .user_agent(crate::providers::AEROFTP_USER_AGENT)
             .connect_timeout(crate::providers::http_limits::limit(
                 std::time::Duration::from_secs(30),
@@ -1502,7 +1502,7 @@ impl S3Provider {
             "[S3] new(): endpoint_is_local={} accept_invalid_certs={}",
             endpoint_is_local, accept_invalid_certs,
         );
-        let mut client_builder = Client::builder()
+        let mut client_builder = crate::transfer_proxy::http_builder()
             .user_agent(crate::providers::AEROFTP_USER_AGENT)
             .connect_timeout(crate::providers::http_limits::limit(
                 std::time::Duration::from_secs(30),

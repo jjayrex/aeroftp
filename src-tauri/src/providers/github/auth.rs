@@ -44,7 +44,7 @@ pub async fn request_device_code() -> Result<DeviceCodeResponse, String> {
 }
 
 pub(crate) async fn request_device_code_at(endpoint: &str) -> Result<DeviceCodeResponse, String> {
-    let client = reqwest::Client::builder()
+    let client = crate::transfer_proxy::http_builder()
         .timeout(Duration::from_secs(30))
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
@@ -87,7 +87,7 @@ pub(crate) async fn poll_for_token_at(
     device_code: &str,
     interval: u64,
 ) -> Result<String, String> {
-    let client = reqwest::Client::builder()
+    let client = crate::transfer_proxy::http_builder()
         .timeout(Duration::from_secs(30))
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
@@ -219,7 +219,7 @@ pub(crate) async fn get_installation_token_at(
         installation_id
     );
 
-    let client = reqwest::Client::builder()
+    let client = crate::transfer_proxy::http_builder()
         .timeout(Duration::from_secs(30))
         .build()
         .map_err(|e| format!("Failed to create HTTP client: {}", e))?;

@@ -889,6 +889,8 @@
             "doubleClickDownload": "Unduh/Unggah",
             "doubleClickDesc": "Apa yang terjadi saat Anda klik ganda pada file",
             "softwareUpdates": "Pembaruan Perangkat Lunak",
+            "transferProxy": "Proksi transfer",
+            "transferProxyDesc": "Berlaku untuk aplikasi dan CLI. Gunakan proksi tepercaya dan sambungkan kembali setelah menyimpan.",
             "connectionSettings": "Pengaturan Koneksi",
             "connectionTimeout": "Waktu Habis Koneksi",
             "connectionTimeoutDesc": "Waktu sebelum upaya koneksi habis waktu",

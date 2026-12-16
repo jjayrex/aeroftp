@@ -412,7 +412,7 @@ impl YandexDiskProvider {
     /// Build the provider and its HTTP client, with the limits of [`crate::providers::http_limits`].
     /// Nothing is sent until the first request.
     pub fn new(access_token: String, initial_path: Option<String>) -> Self {
-        let client = reqwest::Client::builder()
+        let client = crate::transfer_proxy::http_builder()
             .user_agent(crate::providers::AEROFTP_USER_AGENT)
             .connect_timeout(crate::providers::http_limits::limit(
                 std::time::Duration::from_secs(30),
@@ -421,7 +421,7 @@ impl YandexDiskProvider {
                 crate::providers::http_limits::READ_TIMEOUT,
             ))
             .build()
-            .unwrap_or_default();
+            .unwrap_or_else(|_| crate::transfer_proxy::http_client());
         Self {
             client,
             resume_account: uuid::Uuid::new_v4().to_string(),

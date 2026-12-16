@@ -67,7 +67,7 @@ impl GitLabHttpClient {
     ) -> Result<Self, ProviderError> {
         // `PRIVATE-TOKEN` is not a header reqwest strips on a cross-origin
         // redirect: keep redirects on the configured instance.
-        let client = Client::builder()
+        let client = crate::transfer_proxy::http_builder()
             .connect_timeout(crate::providers::http_limits::limit(
                 std::time::Duration::from_secs(30),
             ))

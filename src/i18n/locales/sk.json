@@ -889,6 +889,8 @@
             "doubleClickDownload": "Sťahovanie/Nahrávanie",
             "doubleClickDesc": "Čo sa stane, keď dvojkliknete na súbor",
             "softwareUpdates": "Aktualizácie softvéru",
+            "transferProxy": "Proxy pre prenosy",
+            "transferProxyDesc": "Platí pre aplikáciu aj CLI. Použite dôveryhodný proxy server a po uložení sa znova pripojte.",
             "connectionSettings": "Nastavenia pripojenia",
             "connectionTimeout": "Časový limit pripojenia",
             "connectionTimeoutDesc": "Čas predtým, ako sa pokus o pripojenie vypršal",

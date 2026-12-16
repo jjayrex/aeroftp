@@ -237,7 +237,7 @@ impl ImmichProvider {
 
         // `x-api-key` is not a header reqwest strips on a cross-origin
         // redirect: keep redirects on the configured server.
-        let client = reqwest::Client::builder()
+        let client = crate::transfer_proxy::http_builder()
             .user_agent(AEROFTP_USER_AGENT)
             .default_headers(headers)
             .redirect(super::redirect_policy::same_origin_redirect_policy())
@@ -251,7 +251,7 @@ impl ImmichProvider {
                 crate::providers::http_limits::READ_TIMEOUT,
             ))
             .build()
-            .unwrap_or_default();
+            .unwrap_or_else(|_| crate::transfer_proxy::http_client());
 
         Self {
             config,

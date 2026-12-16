@@ -889,6 +889,8 @@
             "doubleClickDownload": "Muat Turun/Naik",
             "doubleClickDesc": "Apa yang berlaku apabila anda mengklik dua kali pada fail",
             "softwareUpdates": "Kemas Kini Perisian",
+            "transferProxy": "Proksi pemindahan",
+            "transferProxyDesc": "Digunakan oleh aplikasi dan CLI. Gunakan proksi yang dipercayai dan sambung semula selepas menyimpan.",
             "connectionSettings": "Tetapan Sambungan",
             "connectionTimeout": "Tamat Masa Sambungan",
             "connectionTimeoutDesc": "Masa sebelum percubaan sambungan tamat masa",

@@ -889,6 +889,8 @@
             "doubleClickDownload": "I-download/I-upload",
             "doubleClickDesc": "Ano ang mangyayari kapag double-click mo ang file",
             "softwareUpdates": "Mga Update ng Software",
+            "transferProxy": "Proxy para sa paglilipat",
+            "transferProxyDesc": "Para sa app at CLI. Gumamit ng pinagkakatiwalaang proxy at kumonektang muli pagkatapos mag-save.",
             "connectionSettings": "Mga Setting ng Koneksyon",
             "connectionTimeout": "Timeout ng Koneksyon",
             "connectionTimeoutDesc": "Oras bago maubusan ng oras ang pagsubok sa koneksyon",

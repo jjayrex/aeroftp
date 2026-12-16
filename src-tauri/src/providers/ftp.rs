@@ -123,7 +123,12 @@ impl TokioTlsStream for FtpsStream {
 
 /// The rustls connector, handing out [`FtpsStream`]s.
 #[derive(Debug)]
-struct FtpsConnector(AsyncRustlsConnector);
+struct FtpsConnector {
+    tls: AsyncRustlsConnector,
+    // suppaftp dials the implicit control socket itself. Complete the tunnel
+    // on that first socket before TLS. Data sockets arrive already tunneled.
+    implicit: std::sync::Mutex<Option<(Arc<crate::transfer_proxy::Proxy>, u16)>>,
+}
 
 #[async_trait]
 impl AsyncTlsConnector for FtpsConnector {
@@ -134,7 +139,19 @@ impl AsyncTlsConnector for FtpsConnector {
         domain: &str,
         stream: tokio::net::TcpStream,
     ) -> suppaftp::FtpResult<FtpsStream> {
-        let inner = self.0.connect(domain, stream).await?;
+        let implicit = self
+            .implicit
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .take();
+        let stream = match implicit {
+            Some((proxy, port)) => proxy
+                .tunnel(stream, domain, port)
+                .await
+                .map_err(FtpError::ConnectionError)?,
+            None => stream,
+        };
+        let inner = self.tls.connect(domain, stream).await?;
         Ok(FtpsStream {
             inner,
             close_failure: Arc::default(),
@@ -2073,76 +2090,69 @@ impl StorageProvider for FtpProvider {
     }
 
     async fn connect(&mut self) -> Result<(), ProviderError> {
-        let addr = format!("{}:{}", self.config.host, self.config.port);
         let domain = self.config.host.clone();
-
-        // Connect and optionally upgrade to TLS based on tls_mode
-        let mut stream = match self.config.tls_mode {
-            FtpTlsMode::None => {
-                // Plain FTP - no TLS
-                FtpControl::connect(&addr)
-                    .await
-                    .map_err(|e| ProviderError::ConnectionFailed(ftp_error_text(&e)))?
+        let port = self.config.port;
+        let proxy = crate::transfer_proxy::current()
+            .map_err(|e| ProviderError::ConnectionFailed(e.to_string()))?;
+        let connection_error = |e| ProviderError::ConnectionFailed(ftp_error_text(&e));
+        let stream = if self.config.tls_mode == FtpTlsMode::Implicit {
+            let connector = FtpsConnector {
+                tls: self.make_tls_connector()?,
+                implicit: std::sync::Mutex::new(proxy.clone().map(|p| (p, port))),
+            };
+            let addr = proxy
+                .as_ref()
+                .map_or((domain.as_str(), port), |p| p.address());
+            #[allow(deprecated)]
+            let handshake = FtpControl::connect_secure_implicit(addr, connector, &domain);
+            if proxy.is_some() {
+                tokio::time::timeout(
+                    super::http_limits::limit(std::time::Duration::from_secs(30)),
+                    handshake,
+                )
+                .await
+                .map_err(|_| {
+                    ProviderError::ConnectionFailed(
+                        "Implicit FTPS proxy connection timed out".into(),
+                    )
+                })?
+            } else {
+                handshake.await
             }
-            FtpTlsMode::Explicit => {
-                // Explicit TLS (AUTH TLS) - connect plain, then upgrade
-                let stream = FtpControl::connect(&addr)
-                    .await
-                    .map_err(|e| ProviderError::ConnectionFailed(ftp_error_text(&e)))?;
-                let connector = FtpsConnector(self.make_tls_connector()?);
-                // Never a silent fall back to plaintext: say how to choose
-                // plain FTP on purpose (#1506 Requested 198, a saved profile
-                // with no TLS mode now requires TLS everywhere).
-                stream
+            .map_err(|e| {
+                ProviderError::ConnectionFailed(format!(
+                    "Implicit TLS failed: {}",
+                    ftp_error_text(&e)
+                ))
+            })?
+        } else {
+            let socket = match &proxy {
+                Some(p) => p.connect(&domain, port).await,
+                None => tokio::net::TcpStream::connect((domain.as_str(), port)).await,
+            }
+            .map_err(|e| connection_error(FtpError::ConnectionError(e)))?;
+            let plain = FtpControl::connect_with_stream(socket)
+                .await
+                .map_err(connection_error)?;
+            if self.config.tls_mode == FtpTlsMode::None {
+                plain
+            } else {
+                // Both explicit modes require TLS. Never send credentials
+                // over plaintext after a failed AUTH TLS.
+                let connector = FtpsConnector {
+                    tls: self.make_tls_connector()?,
+                    implicit: Default::default(),
+                };
+                let secure = plain
                     .into_secure(connector, &domain)
                     .await
-                    .map_err(|e| tls_upgrade_refused(ftp_error_text(&e)))?
-            }
-            FtpTlsMode::Implicit => {
-                // Implicit TLS - TLS from the start, no AUTH TLS (port 990)
-                let connector = FtpsConnector(self.make_tls_connector()?);
-                #[allow(deprecated)]
-                FtpControl::connect_secure_implicit(&addr, connector, &domain)
-                    .await
-                    .map_err(|e| {
-                        ProviderError::ConnectionFailed(format!(
-                            "Implicit TLS failed: {}",
-                            ftp_error_text(&e)
-                        ))
-                    })?
-            }
-            FtpTlsMode::ExplicitIfAvailable => {
-                // A3-02: Try explicit TLS, but NEVER fall back to plaintext silently.
-                // Sending credentials over an unencrypted connection without user consent
-                // is a security risk. If TLS fails, return an error instead.
-                let stream = FtpControl::connect(&addr)
-                    .await
-                    .map_err(|e| ProviderError::ConnectionFailed(ftp_error_text(&e)))?;
-                let connector = FtpsConnector(self.make_tls_connector()?);
-                match stream.into_secure(connector, &domain).await {
-                    Ok(secure) => {
-                        self.tls_downgraded = false;
-                        secure
-                    }
-                    Err(e) => {
-                        tracing::warn!(
-                            "SECURITY: TLS upgrade failed for {}:{} ({}). \
-                             Refusing to send credentials over plaintext.",
-                            self.config.host,
-                            self.config.port,
-                            e
-                        );
-                        return Err(tls_upgrade_refused(ftp_error_text(&e)));
-                    }
-                }
+                    .map_err(|e| tls_upgrade_refused(ftp_error_text(&e)))?;
+                self.tls_downgraded = false;
+                secure
             }
         };
-
-        // The data connection of a PASV transfer goes to the control
-        // connection's peer, never to the address the 227 reply names, unless
-        // the profile says this server serves data elsewhere (#1506 Requested
-        // 188). EPSV always uses the peer.
-        stream.set_passive_nat_workaround(!self.config.trust_pasv_address);
+        let mut stream =
+            crate::ftp::passive_data(stream, proxy, &domain, self.config.trust_pasv_address);
 
         // Login
         use secrecy::ExposeSecret;

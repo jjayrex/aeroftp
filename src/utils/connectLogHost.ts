@@ -157,7 +157,7 @@ export function isLocalBridge(server: string, port: number): boolean {
 export const DNS_LOG_TIMEOUT_MS = 5000;
 
 export type DnsLogOutcome =
-    | { kind: 'resolved'; ip: string }
+    | { kind: 'resolved'; ip: string | null }
     | { kind: 'failed'; error: string }
     | { kind: 'timed_out' }
     | { kind: 'stopped' };
@@ -171,7 +171,7 @@ export type DnsLogOutcome =
  * even armed.
  */
 export function settleDnsLookup(
-    lookup: Promise<string>,
+    lookup: Promise<string | null>,
     stopped: () => boolean,
     timeoutMs = DNS_LOG_TIMEOUT_MS,
     pollMs = 100,

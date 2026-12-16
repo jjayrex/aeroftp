@@ -889,6 +889,8 @@
             "doubleClickDownload": "İndir/Yükle",
             "doubleClickDesc": "Dosya üzerine çift tıklandığında ne olacağı",
             "softwareUpdates": "Yazılım Güncellemeleri",
+            "transferProxy": "Aktarım vekil sunucusu",
+            "transferProxyDesc": "Uygulama ve CLI için geçerlidir. Güvenilir bir vekil sunucu kullanın ve kaydettikten sonra yeniden bağlanın.",
             "connectionSettings": "Bağlantı Ayarları",
             "connectionTimeout": "Bağlantı Zaman Aşımı",
             "connectionTimeoutDesc": "Bağlantı denemesi zaman aşımına uğramadan önce bekleme süresi",

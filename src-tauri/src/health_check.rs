@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
-use tokio::net::TcpStream;
 use tokio::sync::Semaphore;
 
 /// Input: list of providers to check.
@@ -64,8 +63,8 @@ fn default_port(proto: &str) -> u16 {
 /// nonsense (port 21/22 doesn't speak HTTP and times out as "slow"/"down").
 async fn check_tcp(host: &str, port: u16) -> (&'static str, u64) {
     let start = Instant::now();
-    let addr = format!("{}:{}", host, port);
-    let result = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(&addr)).await;
+    let result =
+        tokio::time::timeout(CONNECT_TIMEOUT, crate::transfer_proxy::connect(host, port)).await;
     let elapsed = start.elapsed().as_millis() as u64;
     match result {
         Ok(Ok(_)) => {
