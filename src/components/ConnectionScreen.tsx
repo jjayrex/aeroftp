@@ -52,6 +52,7 @@ import { CopyLinkButton } from './common/CopyLinkButton';
 import { ResetEndpointLink } from './common/ResetEndpointLink';
 import { CopySecretButton } from './common/CopySecretButton';
 import { ProfileTransferProxySettings, useTransferProxy } from './settings/TransferProxySettings';
+import { ProfileSectionToggle } from './common/ProfileSectionToggle';
 import { CopyableFormFields } from './common/CopyableFormFields';
 import { loadFourSharedCredentials } from '../utils/fourSharedCredentials';
 import { OAuthConnect } from './OAuthConnect';
@@ -3051,6 +3052,11 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
         </>
     );
 
+    // SSH profiles group both expandable sections above the connection timeout.
+    const profileProxySettings = showProfileProxy && (
+        <ProfileTransferProxySettings key={editingProfileId || 'new'} model={profileProxy} saving={loading} />
+    );
+
     /**
      * Renders the right column (paths + save + button) for the 2-column layout.
      * Also used inline for single-column providers.
@@ -3216,24 +3222,15 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
                     decrypted (Filen/MEGA-style). Remote/local scope come from the
                     paths above. Offered on every provider-API backend. */}
                 {overlayEligible && (
-                    <div className="rounded-lg border border-gray-300 dark:border-gray-600 overflow-hidden">
-                        {/* Ehud #276 (17324431): collapsible "Wrappers / Overlays" parent so
-                            the Quick Connect page stays uncluttered. Crypt is the first
-                            sub-section; future overlays slot in alongside it. */}
-                        <button
-                            type="button"
-                            onClick={() => setOverlaysExpanded((v) => !v)}
-                            className="w-full flex items-center gap-2 px-3 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700/40"
-                        >
-                            <Shield size={15} className="text-emerald-600 dark:text-emerald-400" />
-                            {t('aerocryptProfile.overlaysSection')}
-                            {aeroCryptEnabled && (
-                                <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">{t('aerocryptProfile.overlaysActiveBadge')}</span>
-                            )}
-                            <ChevronDown size={14} className={`ml-auto transition-transform duration-200 ${overlaysExpanded ? 'rotate-180' : ''}`} />
-                        </button>
+                    <ProfileSectionToggle
+                        icon={Shield}
+                        label={t('aerocryptProfile.overlaysSection')}
+                        open={overlaysExpanded}
+                        onToggle={() => setOverlaysExpanded((v) => !v)}
+                        badge={aeroCryptEnabled ? t('aerocryptProfile.overlaysActiveBadge') : undefined}
+                    >
                         {overlaysExpanded && (
-                        <div className="p-3 border-t border-gray-200 dark:border-gray-700">
+                        <>
                         {/* #369: Overlays Remote Path field (one for all overlays).
                             Placed outside the emerald box per design. Empty value means
                             "same as Remote Path" (no schema change; re-uses remoteScope). */}
@@ -3647,13 +3644,11 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
                             </div>
                         )}
                         </div>
-                        </div>
+                        </>
                         )}
-                    </div>
+                    </ProfileSectionToggle>
                 )}
-                {showProfileProxy && (
-                    <ProfileTransferProxySettings key={editingProfileId || 'new'} model={profileProxy} saving={loading} />
-                )}
+                {!isSshProtocol(protocol) && profileProxySettings}
                 {/* Total storage (manual): optional cap for backends with no
                     quota API (raw FTP/FTPS/SFTP, most S3/WebDAV) or that
                     expose USED but not TOTAL (Backblaze B2). The provider API
@@ -6551,6 +6546,7 @@ export const ConnectionScreen: React.FC<ConnectionScreenProps> = ({
                                             onChange={(options) => onConnectionParamsChange({ ...connectionParams, options })}
                                             disabled={loading}
                                             onBrowseKeyFile={isSshProtocol(protocol) ? handleBrowseSshKey : undefined}
+                                            sshProxySettings={profileProxySettings}
                                             selectedProviderId={selectedProviderId}
                                             isEditing={!!editingProfileId}
                                             presetUnlocked={presetUnlocked}

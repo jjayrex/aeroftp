@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
+import { ProtocolFields } from '../ProtocolSelector';
 import { ProfileTransferProxySettings, TransferProxySettings, useTransferProxy } from './TransferProxySettings';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -36,6 +37,8 @@ afterEach(async () => {
 
 it('tests the current draft without saving and sends only the proxy record on save', async () => {
     await act(async () => root.render(<Panel />));
+    expect(host.querySelector('fieldset')?.classList.contains('border-0')).toBe(true);
+    expect(host.querySelector('select')?.closest('label')?.textContent).toContain('settings.transferProxy');
     expect(model.dirty).toBe(false);
     await act(async () => model.update({ kind: 'socks5' }));
     expect(model.draft.port).toBe('1080');
@@ -94,7 +97,7 @@ it('does not silently replace an unreadable saved configuration', async () => {
 
 it('starts new profiles on the global setting without reading or changing the global record', async () => {
     await act(async () => root.render(<Panel profileId="" />));
-    expect(host.querySelector('summary')?.textContent).toContain('settings.useGlobalProxy');
+    expect(host.querySelector('button[aria-expanded]')?.textContent).toContain('settings.useGlobalProxy');
     expect(host.querySelector('option')?.textContent).toBe('settings.useGlobalProxy');
     expect(model.profileEdit('new')).toBeUndefined();
     await act(async () => model.update({ kind: 'http', host: 'proxy.example' }));
@@ -135,20 +138,50 @@ it('blocks copying a profile whose proxy cannot be read', async () => {
 it('tests an existing override using only the profile ID and the non-secret endpoint', async () => {
     vi.mocked(invoke).mockResolvedValueOnce(endpoint).mockResolvedValueOnce(7);
     await act(async () => root.render(<Panel profileId="a" />));
-    expect(host.querySelector('summary')?.textContent).toContain('HTTP CONNECT');
-    await act(async () => host.querySelector('summary')!.click());
+    const toggle = host.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+    expect(toggle.textContent).toContain('HTTP CONNECT');
+    await act(async () => toggle.click());
     const target = host.querySelectorAll('input')[4];
     await act(async () => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(target, 'ftp.example');
         target.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    await act(async () => host.querySelector('button')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('fieldset button')!.click());
     expect(invoke).toHaveBeenLastCalledWith('test_transfer_proxy', {
         proxy: { endpoint, password: '' }, profileId: 'a', host: 'ftp.example', port: 443,
     });
     expect(host.querySelector('[role=status]')?.textContent).toContain('7 ms');
     expect(model.dirty).toBe(false);
     expect(model.profileEdit('a')).toBeUndefined();
+});
+
+it.each(['sftp', 'scp'] as const)('places the proxy below SSH authentication with independent toggles on %s', async protocol => {
+    await act(async () => root.render(
+        <ProtocolFields protocol={protocol} options={{}} onChange={vi.fn()} onEndpointReset={vi.fn()}
+            sshProxySettings={<Panel profileId="a" />} />
+    ));
+    const [ssh, proxy] = host.querySelectorAll<HTMLButtonElement>('button[aria-expanded]');
+    expect(ssh.textContent).toContain('protocol.sshAuth');
+    expect(proxy.textContent).toContain('settings.transferProxy');
+    expect(host.textContent!.indexOf('protocol.connectionTimeout')).toBeGreaterThan(host.textContent!.indexOf('settings.transferProxy'));
+    expect(ssh.querySelector('svg')?.classList.contains('-rotate-90')).toBe(true);
+    const arrow = proxy.querySelector('svg:last-child')!;
+    expect(arrow.classList.contains('ml-auto')).toBe(true);
+    expect(arrow.classList.contains('rotate-180')).toBe(false);
+    expect(host.querySelector('fieldset')?.closest('[hidden]')).not.toBeNull();
+    await act(async () => proxy.click());
+    expect(proxy.getAttribute('aria-expanded')).toBe('true');
+    expect(arrow.classList.contains('rotate-180')).toBe(true);
+    expect(host.querySelector('fieldset')?.closest('[hidden]')).toBeNull();
+    expect(ssh.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => model.update({ kind: 'socks5', host: 'proxy.example' }));
+    await act(async () => ssh.click());
+    await act(async () => proxy.click());
+    expect(ssh.getAttribute('aria-expanded')).toBe('true');
+    expect(proxy.getAttribute('aria-expanded')).toBe('false');
+    expect(arrow.classList.contains('rotate-180')).toBe(false);
+    expect(proxy.textContent).toContain('SOCKS5');
+    expect(model.draft.host).toBe('proxy.example');
 });
 
 it('ignores a late response from a different profile', async () => {

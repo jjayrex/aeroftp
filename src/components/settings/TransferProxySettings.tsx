@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { Network } from 'lucide-react';
 import type { ProfileProxyEdit } from '../../utils/userPartitions';
 import { useTranslation } from '../../i18n';
+import { ProfileSectionToggle } from '../common/ProfileSectionToggle';
 
 type Endpoint = NonNullable<ProfileProxyEdit['proxy']>['endpoint'];
 type Draft = Omit<Endpoint, 'kind' | 'port'> & {
@@ -88,29 +90,40 @@ export function useTransferProxy(open: boolean, profileId?: string) {
 }
 
 type Model = ReturnType<typeof useTransferProxy>;
-const field = 'mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100';
 
 type Props = { model: Model; saving: boolean };
 
 export function ProfileTransferProxySettings({ model, saving }: Props) {
     const t = useTranslation();
+    const [open, setOpen] = useState(false);
     const label = model.saved === undefined ? t('common.loading')
         : model.draft.kind === 'off' ? t('settings.useGlobalProxy')
         : model.draft.kind === 'http' ? 'HTTP CONNECT' : 'SOCKS5';
-    return <details data-agent="deny" className="min-w-0 text-sm text-gray-700 dark:text-gray-200">
-        <summary className="cursor-pointer py-1 font-medium">
-            {t('settings.transferProxy')}
-            <span className={model.valid ? 'ml-2 text-xs font-normal text-gray-500 dark:text-gray-400' : 'ml-2 text-xs text-red-500'}>
-                {model.error || label}
-            </span>
-        </summary>
-        <TransferProxySettings model={model} saving={saving} />
-    </details>;
+    return <div data-agent="deny" className="min-w-0">
+        <ProfileSectionToggle
+            icon={Network}
+            label={t('settings.transferProxy')}
+            open={open}
+            onToggle={() => setOpen(!open)}
+            badge={model.valid && model.proxy ? label : undefined}
+            hint={(
+                <span className={model.error || (model.saved !== undefined && !model.valid)
+                    ? 'truncate text-xs text-red-500' : 'truncate text-xs font-normal text-gray-500 dark:text-gray-400'}>
+                    {model.error || label}
+                </span>
+            )}
+        >
+            <TransferProxySettings model={model} saving={saving} />
+        </ProfileSectionToggle>
+    </div>;
 }
 
 export function TransferProxySettings({ model, saving }: Props) {
     const t = useTranslation();
     const { draft, proxy, saved, error, valid, canReuse, update, profileId } = model;
+    const field = profileId === undefined
+        ? 'mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100'
+        : 'mt-1.5 w-full px-4 py-2.5 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-normal';
     const [target, setTarget] = useState('');
     const [port, setPort] = useState('443');
     const [testing, setTesting] = useState(false);
@@ -129,12 +142,11 @@ export function TransferProxySettings({ model, saving }: Props) {
         }
     };
 
-    return <fieldset data-agent="deny" disabled={saving || testing}
-        className="min-w-0 space-y-3 rounded-lg border border-gray-200 p-4 text-sm dark:border-gray-700">
-        <legend className={profileId === undefined ? 'px-1 font-medium' : 'sr-only'}>{t('settings.transferProxy')}</legend>
+    return <fieldset data-agent="deny" disabled={saving || testing} aria-label={t('settings.transferProxy')}
+        className="min-w-0 space-y-3 border-0 p-0 text-sm [&_label]:font-medium">
         {error ? <p role="alert" className="text-red-500">{error}</p> : saved === undefined ?
             <p>{t('common.loading')}</p> : <>
-            <label className="block">{t('connection.protocol')}
+            <label className="block">{profileId === undefined ? t('settings.transferProxy') : t('connection.protocol')}
                 <select className={field} value={draft.kind} onChange={event => update({ kind: event.target.value as Draft['kind'] })}>
                     <option value="off">{profileId === undefined ? t('settings.disabled') : t('settings.useGlobalProxy')}</option>
                     <option value="socks5">SOCKS5</option>

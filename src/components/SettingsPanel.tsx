@@ -1528,8 +1528,6 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ isOpen, onClose, o
                             {activeTab === 'connection' && (
                                 <div className="space-y-6">
                                     <h3 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">{t('settings.connectionSettings')}</h3>
-                                    <TransferProxySettings model={transferProxy} saving={saveState !== 'idle'} />
-
                                     <div className="space-y-4">
                                         <div>
                                             <label className="block text-sm font-medium mb-1">{t('settings.connectionTimeout')}</label>
@@ -1587,6 +1585,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({ isOpen, onClose, o
                                             <p className="text-xs text-gray-500 mt-1">{t('settings.ftpModeDesc')}</p>
                                         </div>
 
+                                        <TransferProxySettings model={transferProxy} saving={saveState !== 'idle'} />
                                     </div>
                                 </div>
                             )}

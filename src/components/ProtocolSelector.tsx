@@ -731,6 +731,7 @@ interface ProtocolFieldsProps {
     onChange: (options: ProtocolFieldsProps['options']) => void;
     disabled?: boolean;
     onBrowseKeyFile?: () => void;  // Callback for key file selection
+    sshProxySettings?: React.ReactNode;
     selectedProviderId?: string | null;  // Provider preset ID for customized hints/placeholders
     isEditing?: boolean;  // Hide help links when editing existing server
     presetUnlocked?: Record<string, boolean>;  // Which preset fields are unlocked for editing
@@ -752,6 +753,7 @@ export const ProtocolFields: React.FC<ProtocolFieldsProps> = ({
     onChange,
     disabled = false,
     onBrowseKeyFile,
+    sshProxySettings,
     selectedProviderId,
     isEditing = false,
     presetUnlocked = {},
@@ -794,11 +796,12 @@ export const ProtocolFields: React.FC<ProtocolFieldsProps> = ({
                 {/* Collapsible SSH Auth header */}
                 <button
                     type="button"
+                    aria-expanded={sshOpen}
                     onClick={() => setSshOpen(!sshOpen)}
-                    className="w-full flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-blue-500 dark:hover:text-blue-400 transition-colors cursor-pointer"
+                    className="w-full flex items-center gap-2 text-left text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-blue-500 dark:hover:text-blue-400 transition-colors cursor-pointer"
                 >
-                    <ChevronDown size={14} className={`transition-transform duration-200 ${sshOpen ? '' : '-rotate-90'}`} />
-                    <Lock size={14} />
+                    <ChevronDown size={14} aria-hidden="true" className={`shrink-0 transition-transform duration-200 ${sshOpen ? '' : '-rotate-90'}`} />
+                    <Lock size={14} aria-hidden="true" className="shrink-0" />
                     {isSourceForge
                         ? t('protocol.sshAuth').replace(/\s*\(.*?\)\s*$/, '')
                         : t('protocol.sshAuth')
@@ -865,6 +868,7 @@ export const ProtocolFields: React.FC<ProtocolFieldsProps> = ({
                         )}
                     </div>
                 )}
+                {sshProxySettings}
                 <div>
                     <label className="block text-sm font-medium mb-1.5">{t('protocol.connectionTimeout')}</label>
                     <input
