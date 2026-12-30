@@ -13,6 +13,8 @@ type Draft = Omit<Endpoint, 'kind' | 'port'> & {
     password: string;
 };
 const empty: Draft = { kind: 'off', host: '', port: '', username: '', password: '' };
+const proxyNames = { socks4: 'SOCKS4', socks4a: 'SOCKS4a', socks5: 'SOCKS5', http: 'HTTP CONNECT' };
+const usesUserId = (kind: Draft['kind']) => kind === 'socks4' || kind === 'socks4a';
 const validPort = (port: string) => /^\d+$/.test(port) && Number(port) > 0 && Number(port) <= 65535;
 
 // Keep the proxy draft separate from AppSettings, which is also published
@@ -57,18 +59,20 @@ export function useTransferProxy(open: boolean, profileId?: string) {
                 next.port = patch.kind === 'http' ? '8080' : '1080';
             }
             // Never carry even an unsaved password over to another endpoint.
-            if (patch.password === undefined) next.password = '';
+            if (patch.password === undefined || usesUserId(next.kind)) next.password = '';
             return next;
         });
         setDirty(true);
     };
 
     const { kind, host, port, username, password } = draft;
-    const canReuse = !!username && saved?.kind === kind && saved.host === host.trim()
+    const userIdOnly = usesUserId(kind);
+    const canReuse = !userIdOnly && !!username && saved?.kind === kind && saved.host === host.trim()
         && saved.port === Number(port) && saved.username === username;
     const ready = loadedId === profileId && saved !== undefined;
+    const validAuth = userIdOnly || (username ? !!password || canReuse : !password);
     const valid = !open || (!isProfile && !dirty) || (ready && (kind === 'off' || (!!host.trim() && validPort(port)
-        && (username ? !!password || canReuse : !password))));
+        && validAuth)));
     const proxy = kind === 'off' ? null : {
         endpoint: { kind, host: host.trim(), port: Number(port), username }, password,
     };
@@ -86,7 +90,7 @@ export function useTransferProxy(open: boolean, profileId?: string) {
         setDraft(previous => ({ ...previous, password: '' }));
         setDirty(false);
     };
-    return { draft, proxy, saved, error, dirty, valid, canReuse, update, save, profileId, profileEdit };
+    return { draft, proxy, saved, error, dirty, valid, canReuse, userIdOnly, update, save, profileId, profileEdit };
 }
 
 type Model = ReturnType<typeof useTransferProxy>;
@@ -98,7 +102,7 @@ export function ProfileTransferProxySettings({ model, saving }: Props) {
     const [open, setOpen] = useState(false);
     const label = model.saved === undefined ? t('common.loading')
         : model.draft.kind === 'off' ? t('settings.useGlobalProxy')
-        : model.draft.kind === 'http' ? 'HTTP CONNECT' : 'SOCKS5';
+        : proxyNames[model.draft.kind];
     return <div data-agent="deny" className="min-w-0">
         <ProfileSectionToggle
             icon={Network}
@@ -120,7 +124,7 @@ export function ProfileTransferProxySettings({ model, saving }: Props) {
 
 export function TransferProxySettings({ model, saving }: Props) {
     const t = useTranslation();
-    const { draft, proxy, saved, error, valid, canReuse, update, profileId } = model;
+    const { draft, proxy, saved, error, valid, canReuse, userIdOnly, update, profileId } = model;
     const field = profileId === undefined
         ? 'mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-normal text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100'
         : 'mt-1.5 w-full px-4 py-2.5 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg text-sm font-normal';
@@ -149,8 +153,10 @@ export function TransferProxySettings({ model, saving }: Props) {
             <label className="block">{profileId === undefined ? t('settings.transferProxy') : t('connection.protocol')}
                 <select className={field} value={draft.kind} onChange={event => update({ kind: event.target.value as Draft['kind'] })}>
                     <option value="off">{profileId === undefined ? t('settings.disabled') : t('settings.useGlobalProxy')}</option>
-                    <option value="socks5">SOCKS5</option>
-                    <option value="http">HTTP CONNECT</option>
+                    <option value="socks4">{proxyNames.socks4} · {t('settings.proxyLocalDns')}</option>
+                    <option value="socks4a">{proxyNames.socks4a} · {t('settings.proxyRemoteDns')}</option>
+                    <option value="socks5">{proxyNames.socks5} · {t('settings.proxyRemoteDns')}</option>
+                    <option value="http">{proxyNames.http}</option>
                 </select>
             </label>
             <p className="text-xs text-gray-500 dark:text-gray-400">{t('settings.transferProxyDesc')}</p>
@@ -165,16 +171,16 @@ export function TransferProxySettings({ model, saving }: Props) {
                             onChange={event => update({ port: event.target.value })} />
                     </label>
                 </div>
-                <div className="grid min-w-0 grid-cols-2 gap-3">
-                    <label>{t('settings.username')} ({t('common.optional')})
+                <div className={userIdOnly ? 'grid min-w-0' : 'grid min-w-0 grid-cols-2 gap-3'}>
+                    <label>{userIdOnly ? t('settings.proxyUserId') : t('settings.username')} ({t('common.optional')})
                         <input className={field} value={draft.username} autoComplete="off" spellCheck={false}
                             onChange={event => update({ username: event.target.value })} />
                     </label>
-                    <label>{t('settings.password')}
+                    {!userIdOnly && <label>{t('settings.password')}
                         <input type="password" autoComplete="new-password" className={field} disabled={!draft.username}
                             value={draft.password} placeholder={canReuse ? t('common.saved') : ''}
                             required={!!draft.username && !canReuse} onChange={event => update({ password: event.target.value })} />
-                    </label>
+                    </label>}
                 </div>
                 <div className="grid grid-cols-[minmax(0,1fr)_5rem_auto] items-end gap-3 border-t border-gray-200 pt-3 dark:border-gray-700">
                     <label>{t('transfer.crossProfile.destination')}

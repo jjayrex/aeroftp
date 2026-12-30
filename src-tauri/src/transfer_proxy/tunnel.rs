@@ -39,7 +39,8 @@ impl Proxy {
         }
         match self.endpoint.kind {
             Kind::Http => self.http_connect(&mut stream, &host, port).await?,
-            Kind::Socks5 => self.socks_connect(&mut stream, &host, port).await?,
+            Kind::Socks4 | Kind::Socks4a => self.socks4_connect(&mut stream, &host, port).await?,
+            Kind::Socks5 => self.socks5_connect(&mut stream, &host, port).await?,
         }
         Ok(stream)
     }
@@ -88,7 +89,73 @@ impl Proxy {
         }
     }
 
-    async fn socks_connect(&self, stream: &mut TcpStream, host: &str, port: u16) -> io::Result<()> {
+    async fn socks4_connect(
+        &self,
+        stream: &mut TcpStream,
+        host: &str,
+        port: u16,
+    ) -> io::Result<()> {
+        // SOCKS4a adds a name after USERID only for a hostname. Literal
+        // IPv4 addresses use the original SOCKS4 encoding in both modes.
+        let address = match host.parse::<IpAddr>() {
+            Ok(IpAddr::V4(ip)) => Some(ip),
+            Ok(IpAddr::V6(_)) => return Err(invalid("SOCKS4 does not support IPv6 destinations.")),
+            Err(_) if self.endpoint.kind == Kind::Socks4a => None,
+            Err(_) => Some(
+                tokio::net::lookup_host((host, port))
+                    .await?
+                    .find_map(|addr| match addr.ip() {
+                        IpAddr::V4(ip) => Some(ip),
+                        IpAddr::V6(_) => None,
+                    })
+                    .ok_or_else(|| invalid("SOCKS4 requires an IPv4 destination."))?,
+            ),
+        };
+        let mut request = vec![4, 1];
+        request.extend_from_slice(&port.to_be_bytes());
+        if let Some(ip) = address {
+            let octets = ip.octets();
+            if octets[..3] == [0, 0, 0] && octets[3] != 0 {
+                return Err(invalid(
+                    "This IPv4 address is reserved for SOCKS4a name lookup.",
+                ));
+            }
+            request.extend_from_slice(&octets);
+        } else {
+            request.extend_from_slice(&[0, 0, 0, 1]);
+        }
+        request.extend_from_slice(self.endpoint.username.as_bytes());
+        request.push(0);
+        if address.is_none() {
+            request.extend_from_slice(host.as_bytes());
+            request.push(0);
+        }
+        stream.write_all(&request).await?;
+        let mut reply = [0; 8];
+        stream.read_exact(&mut reply).await?;
+        match (reply[0], reply[1]) {
+            (0, 90) => Ok(()),
+            (0, 91) => Err(io::Error::other(
+                "SOCKS4 proxy rejected the connection (91).",
+            )),
+            (0, 92) => Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "SOCKS4 proxy could not reach the ident service (92).",
+            )),
+            (0, 93) => Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "SOCKS4 proxy rejected the user ID (93).",
+            )),
+            _ => Err(invalid("Malformed SOCKS4 reply.")),
+        }
+    }
+
+    async fn socks5_connect(
+        &self,
+        stream: &mut TcpStream,
+        host: &str,
+        port: u16,
+    ) -> io::Result<()> {
         let user = &self.endpoint.username;
         let method = if user.is_empty() { 0 } else { 2 };
         stream.write_all(&[5, 1, method]).await?;

@@ -178,8 +178,9 @@ struct Cli {
     )]
     json_fields: Option<String>,
 
-    /// Transfer proxy for this invocation (socks5://host:port or http://host:port).
-    /// Overrides the proxy saved in Settings. Do not include credentials.
+    /// Transfer proxy for this invocation (scheme://host:port without credentials).
+    /// Use socks4 (local DNS), socks4a, socks5, socks5h or http (proxy DNS).
+    /// Overrides the saved profile and global proxy.
     #[arg(
         long,
         global = true,
@@ -189,7 +190,7 @@ struct Cli {
     )]
     proxy: Option<String>,
 
-    /// Proxy username. Prompts for the proxy password on the terminal.
+    /// SOCKS4/4a user ID, or SOCKS5/HTTP username with a terminal password prompt.
     #[arg(
         long,
         global = true,

@@ -12,7 +12,11 @@ fn proxy(kind: Kind, port: u16, auth: bool) -> Proxy {
             port,
             username: if auth { "fred".into() } else { String::new() },
         },
-        password: if auth { "a@%20".into() } else { String::new() },
+        password: if auth && !kind.uses_user_id() {
+            "a@%20".into()
+        } else {
+            String::new()
+        },
     }
     .validate()
     .unwrap()
@@ -47,12 +51,38 @@ fn rejects_bad_addresses_without_echoing_input() {
 }
 
 #[test]
+fn socks4_user_id_needs_no_password_or_saved_credential() {
+    for scheme in ["socks4", "socks4a"] {
+        let address = format!("{scheme}://proxy.example:1080");
+        let proxy = cli_proxy(&address, Some("fred"), || {
+            panic!("unexpected password prompt")
+        })
+        .unwrap();
+        assert!(proxy.password.is_empty());
+        assert_eq!(proxy.endpoint.username, "fred");
+        let encoded = serde_json::to_string(&proxy).unwrap();
+        let mut restored = profile::decode(Some(&encoded)).unwrap().unwrap();
+        assert_eq!(
+            serde_json::to_value(&restored.endpoint).unwrap()["kind"],
+            scheme
+        );
+        restored.password = "unused".into();
+        assert!(restored.validate().is_err());
+        assert!(cli_proxy(&address, Some("bad\0id"), || panic!()).is_err());
+        assert!(cli_proxy(&address, Some(&"x".repeat(256)), || panic!()).is_err());
+    }
+}
+
+#[test]
 fn password_stays_in_reserved_vault_record_and_is_bound_to_endpoint() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("vault.db");
     let key = [29; 32];
     CredentialStore::write_test_vault(&path, &key);
     let store = CredentialStore::from_verified_key(&path, &key);
+    let user_id = draft(&store, proxy(Kind::Socks4a, 1080, true)).unwrap();
+    assert_eq!(user_id.endpoint.username, "fred");
+    assert!(user_id.password.is_empty());
     let record = proxy(Kind::Http, 8080, true);
     store
         .store_internal(ACCOUNT, &serde_json::to_string(&record).unwrap())
@@ -83,6 +113,116 @@ async fn headers(stream: &mut TcpStream) -> String {
         buf.push(stream.read_u8().await.unwrap());
     }
     String::from_utf8(buf).unwrap()
+}
+
+#[tokio::test]
+async fn socks4_and_4a_route_tcp_and_http_with_and_without_user_id() {
+    for (kind, host, remote_dns) in [
+        (Kind::Socks4, "localhost", false),
+        (Kind::Socks4a, "files.invalid", true),
+        (Kind::Socks4a, "127.0.0.1", false),
+    ] {
+        for identified in [false, true] {
+            let (listener, route) = listener(kind, identified).await;
+            let server = tokio::spawn(async move {
+                for port in [22u16, 8081, 443] {
+                    let (mut client, _) = listener.accept().await.unwrap();
+                    let mut request = [0; 8];
+                    client.read_exact(&mut request).await.unwrap();
+                    assert_eq!(&request[..2], &[4, 1]);
+                    assert_eq!(&request[2..4], &port.to_be_bytes());
+                    if remote_dns {
+                        assert_eq!(&request[4..7], &[0, 0, 0]);
+                        assert_ne!(request[7], 0);
+                    } else {
+                        assert_eq!(&request[4..], &[127, 0, 0, 1]);
+                    }
+                    let mut rest = if identified {
+                        b"fred\0".to_vec()
+                    } else {
+                        vec![0]
+                    };
+                    if remote_dns {
+                        rest.extend_from_slice(b"files.invalid\0");
+                    }
+                    let mut received = vec![0; rest.len()];
+                    client.read_exact(&mut received).await.unwrap();
+                    assert_eq!(received, rest);
+                    if port == 22 {
+                        client
+                            .write_all(b"\x00\x5a\0\0\0\0\0\0SSH-2.0-test\r\n")
+                            .await
+                            .unwrap();
+                    } else if port == 443 {
+                        client.write_all(&[0, 90, 0, 0, 0, 0, 0, 0]).await.unwrap();
+                        // The client must start TLS through this tunnel.
+                        let mut hello = [0; 6];
+                        client.read_exact(&mut hello).await.unwrap();
+                        assert_eq!(&hello[..2], &[22, 3]);
+                        assert_eq!(hello[5], 1);
+                    } else {
+                        client.write_all(&[0, 90, 0, 0, 0, 0, 0, 0]).await.unwrap();
+                        let get = headers(&mut client).await;
+                        assert!(get.starts_with("GET /object HTTP/1.1"));
+                        assert!(!get.to_ascii_lowercase().contains("proxy-authorization"));
+                        client
+                            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nfile")
+                            .await
+                            .unwrap();
+                    }
+                }
+            });
+            tokio::time::timeout(
+                Duration::from_secs(5),
+                TEST_PROXY.scope(route, async {
+                    let mut stream = connect(host, 22).await.unwrap();
+                    let mut greeting = String::new();
+                    stream.read_to_string(&mut greeting).await.unwrap();
+                    assert_eq!(greeting, "SSH-2.0-test\r\n");
+                    let http = http_client();
+                    let result = http.get(format!("http://{host}:8081/object")).send().await;
+                    let body = result.unwrap().text().await.unwrap();
+                    assert_eq!(body, "file");
+                    // The fixture closes the socket after the ClientHello.
+                    assert!(http
+                        .get(format!("https://{host}/object"))
+                        .send()
+                        .await
+                        .is_err());
+                    server.await.unwrap();
+                }),
+            )
+            .await
+            .unwrap();
+        }
+    }
+}
+
+#[tokio::test]
+async fn socks4_rejects_bad_replies_and_ipv6_without_trying_directly() {
+    for (version, status) in [(0, 91), (0, 92), (0, 93), (0, 99), (4, 90)] {
+        let (listener, route) = listener(Kind::Socks4, false).await;
+        let server = tokio::spawn(async move {
+            let (mut client, _) = listener.accept().await.unwrap();
+            client.read_exact(&mut [0; 9]).await.unwrap();
+            client
+                .write_all(&[version, status, 0, 0, 0, 0, 0, 0])
+                .await
+                .unwrap();
+        });
+        let err = route.connect("127.0.0.1", 22).await.unwrap_err();
+        assert!(err.to_string().contains("SOCKS4"));
+        server.await.unwrap();
+    }
+    for kind in [Kind::Socks4, Kind::Socks4a] {
+        let (_listener, route) = listener(kind, false).await;
+        for host in ["[::1]", "0.0.0.1"] {
+            assert_eq!(
+                route.connect(host, 22).await.unwrap_err().kind(),
+                io::ErrorKind::InvalidInput
+            );
+        }
+    }
 }
 
 #[tokio::test]

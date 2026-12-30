@@ -4,6 +4,7 @@
 //! route is an error, never a request to try the destination directly.
 
 pub(crate) mod profile;
+mod socks4_http;
 mod tunnel;
 pub use profile::Route;
 pub(crate) use profile::{key as profile_key, PREFIX as PROFILE_PREFIX};
@@ -25,8 +26,16 @@ static CLI_PROXY: OnceLock<Arc<Proxy>> = OnceLock::new();
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Kind {
+    Socks4,
+    Socks4a,
     Socks5,
     Http,
+}
+
+impl Kind {
+    fn uses_user_id(self) -> bool {
+        matches!(self, Self::Socks4 | Self::Socks4a)
+    }
 }
 
 /// This is the only shape returned to the frontend. A saved password can
@@ -110,7 +119,11 @@ impl Proxy {
             return Err(invalid("Proxy port must be between 1 and 65535."));
         }
         let user = &endpoint.username;
-        if user.is_empty() != self.password.is_empty() {
+        if endpoint.kind.uses_user_id() {
+            if !self.password.is_empty() {
+                return Err(invalid("SOCKS4 and SOCKS4a accept a user ID only."));
+            }
+        } else if user.is_empty() != self.password.is_empty() {
             return Err(invalid(
                 "Enter both proxy username and password, or leave both empty.",
             ));
@@ -128,8 +141,13 @@ impl Proxy {
         (&self.endpoint.host, self.endpoint.port)
     }
 
-    fn http_proxy(&self) -> io::Result<reqwest::Proxy> {
+    fn http_proxy(self: &Arc<Self>) -> io::Result<reqwest::Proxy> {
+        if self.endpoint.kind.uses_user_id() && !self.endpoint.username.is_empty() {
+            return socks4_http::with_user_id(self.clone());
+        }
         let scheme = match self.endpoint.kind {
+            Kind::Socks4 => "socks4",
+            Kind::Socks4a => "socks4a",
             Kind::Socks5 => "socks5h", // resolve the destination at the proxy
             Kind::Http => "http",
         };
@@ -205,10 +223,13 @@ pub(crate) fn current() -> io::Result<Option<Arc<Proxy>>> {
 
 /// The command line never takes credentials in a URL.
 fn cli_endpoint(address: &str, username: &str) -> io::Result<Endpoint> {
-    let bad =
-        || invalid("Use socks5://host:port or http://host:port without credentials or a path.");
+    let bad = || {
+        invalid("Use socks4://, socks4a://, socks5:// or http:// with host:port and no credentials or path.")
+    };
     let (scheme, addr) = address.split_once("://").ok_or_else(bad)?;
     let kind = match scheme {
+        "socks4" => Kind::Socks4,
+        "socks4a" => Kind::Socks4a,
         "socks5" | "socks5h" => Kind::Socks5,
         "http" => Kind::Http,
         _ => return Err(bad()),
@@ -225,18 +246,26 @@ fn cli_endpoint(address: &str, username: &str) -> io::Result<Endpoint> {
     })
 }
 
+fn cli_proxy(
+    address: &str,
+    username: Option<&str>,
+    password: impl FnOnce() -> io::Result<String>,
+) -> io::Result<Proxy> {
+    let endpoint = cli_endpoint(address, username.unwrap_or_default())?;
+    let password = if username.is_some() && !endpoint.kind.uses_user_id() {
+        password()?
+    } else {
+        String::new()
+    };
+    Proxy { endpoint, password }.validate()
+}
+
 pub fn set_cli_proxy(
     address: &str,
     username: Option<&str>,
     password: impl FnOnce() -> io::Result<String>,
 ) -> io::Result<()> {
-    let endpoint = cli_endpoint(address, username.unwrap_or_default())?;
-    let password = if username.is_some() {
-        password()?
-    } else {
-        String::new()
-    };
-    let proxy = Proxy { endpoint, password }.validate()?;
+    let proxy = cli_proxy(address, username, password)?;
     CLI_PROXY
         .set(Arc::new(proxy))
         .map_err(|_| invalid("Proxy already set."))
@@ -252,7 +281,11 @@ pub(crate) async fn connect(host: &str, port: u16) -> io::Result<TcpStream> {
 /// Several providers have infallible constructors. Keep a client usable for
 /// request construction but refuse every dial if the route could not be read.
 fn routed_builder(route: io::Result<Option<Arc<Proxy>>>) -> reqwest::ClientBuilder {
-    let builder = reqwest::Client::builder();
+    let mut builder = reqwest::Client::builder();
+    if matches!(&route, Ok(Some(p)) if p.endpoint.kind == Kind::Socks4 && p.endpoint.username.is_empty())
+    {
+        builder = builder.dns_resolver(Arc::new(socks4_http::PreferV4));
+    }
     match route.and_then(|proxy| proxy.map(|p| p.http_proxy()).transpose()) {
         Ok(Some(proxy)) => builder.proxy(proxy),
         Ok(None) => builder, // preserve existing system HTTP proxy behavior
@@ -302,7 +335,10 @@ fn draft_for(
     profile_id: Option<&str>,
     mut proxy: Proxy,
 ) -> io::Result<Proxy> {
-    if !proxy.endpoint.username.is_empty() && proxy.password.is_empty() {
+    if !proxy.endpoint.kind.uses_user_id()
+        && !proxy.endpoint.username.is_empty()
+        && proxy.password.is_empty()
+    {
         let saved = profile::saved_for(store, owner, profile_id)?
             .filter(|s| s.endpoint == proxy.endpoint)
             .ok_or_else(|| invalid("Enter the password for this proxy and username."))?;

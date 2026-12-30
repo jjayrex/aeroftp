@@ -72,7 +72,7 @@ export interface ProfileProxyEdit {
     profileId: string;
     sourceId?: string;
     proxy: {
-        endpoint: { kind: 'socks5' | 'http'; host: string; port: number; username: string };
+        endpoint: { kind: 'socks4' | 'socks4a' | 'socks5' | 'http'; host: string; port: number; username: string };
         password: string;
     } | null;
 }

@@ -95,6 +95,49 @@ it('does not silently replace an unreadable saved configuration', async () => {
     expect(invoke).toHaveBeenCalledTimes(1);
 });
 
+it.each(['socks4', 'socks4a'] as const)('saves and tests %s with an optional ID and no password', async kind => {
+    await act(async () => root.render(<Panel />));
+    const option = host.querySelector(`option[value="${kind}"]`);
+    expect(option?.textContent).toContain(kind === 'socks4' ? 'settings.proxyLocalDns' : 'settings.proxyRemoteDns');
+    await act(async () => model.update({ kind, host: 'gateway.example' }));
+    expect(model.draft.port).toBe('1080');
+    expect(model.valid).toBe(true);
+    expect(host.textContent).toContain('settings.proxyUserId');
+    expect(host.querySelector('input[type="password"]')).toBeNull();
+    await act(async () => model.update({ username: 'operator' }));
+    expect(model.valid).toBe(true);
+    const proxy = { endpoint: { kind, host: 'gateway.example', port: 1080, username: 'operator' }, password: '' };
+    const target = host.querySelectorAll('input')[3];
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(target, 'files.example');
+        target.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => host.querySelector('button')!.click());
+    expect(invoke).toHaveBeenLastCalledWith('test_transfer_proxy', { proxy, host: 'files.example', port: 443 });
+    await act(async () => model.save());
+    expect(invoke).toHaveBeenLastCalledWith('save_transfer_proxy', { proxy });
+    expect(model.canReuse).toBe(false);
+});
+
+it('keeps SOCKS4a distinct in the profile badge and discards a password when switching versions', async () => {
+    vi.mocked(invoke).mockResolvedValueOnce({ ...endpoint, kind: 'socks4a', port: 1080 });
+    await act(async () => root.render(<Panel profileId="a" />));
+    expect(host.querySelector('button[aria-expanded]')?.textContent).toContain('SOCKS4a');
+    expect(model.valid).toBe(true);
+    expect(model.canReuse).toBe(false);
+    await act(async () => model.update({ kind: 'socks5' }));
+    expect(model.valid).toBe(false);
+    await act(async () => model.update({ password: 'fixture' }));
+    expect(model.valid).toBe(true);
+    await act(async () => model.update({ kind: 'socks4' }));
+    expect(model.profileEdit('a')).toEqual({
+        profileId: 'a', sourceId: 'a', proxy: { endpoint: { ...endpoint, kind: 'socks4', port: 1080 }, password: '' },
+    });
+    await act(async () => model.update({ kind: 'http' }));
+    expect(model.draft.port).toBe('8080');
+    expect(model.valid).toBe(false);
+});
+
 it('starts new profiles on the global setting without reading or changing the global record', async () => {
     await act(async () => root.render(<Panel profileId="" />));
     expect(host.querySelector('button[aria-expanded]')?.textContent).toContain('settings.useGlobalProxy');
